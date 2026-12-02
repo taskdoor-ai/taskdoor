@@ -49,6 +49,7 @@ import { TaskCompletionCriteria } from "@/features/tasks/components/TaskCompleti
 import { TaskCurrentSituation } from "@/features/tasks/components/TaskCurrentSituation";
 import type { TaskDateRange } from "@/features/tasks/components/TaskDateRangePicker";
 import { TaskDiscussion } from "@/features/tasks/components/TaskDiscussion";
+import { orderDiscussionMentionPeople } from "@/features/tasks/discussion/lib/discussion-mention-order";
 import type { DiscussionTaskLink } from "@/features/tasks/discussion/components/TaskDiscussionTaskLinks";
 import type { DiscussionReferenceTask } from "@/features/tasks/discussion/lib/discussion-task-reference";
 import { TaskDueDatePicker } from "@/features/tasks/components/TaskDueDatePicker";
@@ -342,6 +343,10 @@ export function TaskDetail({
   const participantMembers = useMemo(() => members.filter((member) => !currentOwner.includes(member.id)), [currentOwner, members]);
   const memberRecommendations = useMemo(() => createTaskMemberRecommendations({ members, taskText: `${currentTitle} ${currentGoal} ${tags.join(" ")}` }), [currentGoal, currentTitle, members, tags]);
   const activityPeople = members.filter(member => member.membershipStatus !== "invited").map(member => member.id);
+  const discussionMentionPeople = useMemo(
+    () => orderDiscussionMentionPeople({ memberIds: activityPeople, ownerId: confirmedOwnerId, participantIds: currentParticipants }),
+    [activityPeople, confirmedOwnerId, currentParticipants],
+  );
   const progressComparison = getTaskProgressDemoExample(taskId, progressComparisonsByTaskId[taskId]);
   const leafProgressComparisons = Object.fromEntries(effortTasks.filter(task => task.id).map(task => [task.id!, getTaskProgressDemoExample(task.id!, progressComparisonsByTaskId[task.id!])]));
   const workloadProjection = getTaskWorkloadProjection({ timeZone, progressTask: { ...progressTask, status: currentStatus }, comparison: progressComparison,
@@ -894,7 +899,7 @@ export function TaskDetail({
         </div>    </section>}
 
     <section aria-labelledby="task-detail-tab-discussion" className="task-detail-section task-discussion-panel first-section" hidden={visibleTab !== "discussion"} id="task-detail-panel-discussion" role="tabpanel" tabIndex={-1}>
-      <TaskDiscussion composerTools={receivesDiscussionChoice ? <DiscussionNotificationToggle memberId={currentUserId} taskId={taskId} teamId={teamId} /> : undefined} teamId={teamId ?? ""} taskId={taskId} canPin={canPinDiscussion} active={visibleTab === 'discussion'} readable={!collaboration.error} readRequestSequence={discussionReadRequestSequence} onRead={(ids, through) => onDiscussionRead?.(taskId, ids, through)} activities={activities} attentionTarget={discussionAttention} draftInsertion={discussionInsertion} currentUser={currentUserId} currentUserName={currentUser} draftKey={collaboration.scopeKey} files={allFiles} key={taskId} onConnectAi={openDiscussionAi} onOpenFile={(id, version) => openFile(id, version, true)} onPreviewAttachment={previewAttachment} onPost={(draft, replyToId) => { postDiscussion(draft, replyToId); if (!replyToId && discussionInsertion) { discussionInsertion.onPublished(draft); setDiscussionInsertion(undefined); } }} onDelete={deleteDiscussion} people={activityPeople}
+      <TaskDiscussion composerTools={receivesDiscussionChoice ? <DiscussionNotificationToggle memberId={currentUserId} taskId={taskId} teamId={teamId} /> : undefined} teamId={teamId ?? ""} taskId={taskId} canPin={canPinDiscussion} active={visibleTab === 'discussion'} readable={!collaboration.error} readRequestSequence={discussionReadRequestSequence} onRead={(ids, through) => onDiscussionRead?.(taskId, ids, through)} activities={activities} attentionTarget={discussionAttention} draftInsertion={discussionInsertion} currentUser={currentUserId} currentUserName={currentUser} draftKey={collaboration.scopeKey} files={allFiles} key={taskId} onConnectAi={openDiscussionAi} onOpenFile={(id, version) => openFile(id, version, true)} onPreviewAttachment={previewAttachment} onPost={(draft, replyToId) => { postDiscussion(draft, replyToId); if (!replyToId && discussionInsertion) { discussionInsertion.onPublished(draft); setDiscussionInsertion(undefined); } }} onDelete={deleteDiscussion} people={discussionMentionPeople}
         onCreateSubtask={onCreateDiscussionSubtask && !collaboration.error ? openDiscussionSubtask : undefined} creatingSubtask={Boolean(discussionSubtaskSource)} retainedSubtaskSources={discussionSubtaskSource ? [discussionSubtaskSource] : []} renderAfterMessage={renderDiscussionSubtask} followupsByMessageId={discussionFollowups} onOpenFollowupTask={onOpenRelatedTask} referenceTasks={discussionReferenceTasks} onOpenReferenceTask={onOpenDiscussionReferenceTask} renderSuggestions={messageId => renderSubtaskSuggestions(messageId)} />
     </section>
 

@@ -237,7 +237,9 @@ export async function copyAndOpenAiContext(request: AiConnectionRequest, agent: 
       ? "workbuddy://"
       : agent === "Cursor"
         ? `cursor://file${encodeURI(handoffFile?.path ?? workspacePath).replace(/[?#]/g, character => encodeURIComponent(character))}`
-        : `codex://threads/new?prompt=${encodeURIComponent(prompt)}&path=${encodeURIComponent(workspacePath)}`;
+        : agent === "Antigravity"
+          ? `antigravity://file${encodeURI(handoffFile?.path ?? workspacePath).replace(/[?#]/g, character => encodeURIComponent(character))}`
+          : `codex://threads/new?prompt=${encodeURIComponent(prompt)}&path=${encodeURIComponent(workspacePath)}`;
   try {
     actions.openUrl(deepLink);
     if (handoffFile) return finish({ status: "open-attempted", handoffFile, message: `文件已准备：${handoffFile.path}。已复制${copiedPrompt}，并已尝试打开 ${agentName}；无法确认客户端是否读取了文件。${agent === "WorkBuddy" ? "请在 WorkBuddy 中粘贴提示，或手动附加该HTML文件。" : "如未自动带入，请粘贴提示；如无法读取路径，请手动附加该HTML文件。"}` });

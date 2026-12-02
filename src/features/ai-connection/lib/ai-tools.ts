@@ -4,6 +4,7 @@ export const aiTools = [
   { id: "Claude Code", name: "Claude", tone: "claude" },
   { id: "WorkBuddy", name: "WorkBuddy", tone: "workbuddy" },
   { id: "Cursor", name: "Cursor", tone: "cursor" },
+  { id: "Antigravity", name: "Antigravity", tone: "antigravity" },
 ] as const;
 export type AiTool = typeof aiTools[number]["id"];
 export const aiToolIds: readonly AiTool[] = aiTools.map(tool => tool.id);
@@ -18,5 +19,6 @@ export function aiToolPromptLink(id: AiTool, prompt: string) {
     case "Claude Code": return `claude://claude.ai/new?q=${p}`;
     case "WorkBuddy": return `workbuddy://task?action=start&prompt=${p}`;
     case "Cursor": return `cursor://anysphere.cursor-deeplink/prompt?text=${p}`;
+    case "Antigravity": return "antigravity://";
   }
 }

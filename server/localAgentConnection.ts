@@ -13,6 +13,7 @@ const tools: Record<LocalAgentId, { scheme: string; command: string | null }> = 
   "Claude Code": { scheme: "claude", command: "claude" },
   WorkBuddy: { scheme: "workbuddy", command: null },
   Cursor: { scheme: "cursor", command: "cursor" },
+  Antigravity: { scheme: "antigravity", command: "agy" },
 };
 type ProbeRuntime = {
   platform: string;

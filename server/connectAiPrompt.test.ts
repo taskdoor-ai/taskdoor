@@ -14,8 +14,10 @@ test("Connect AI copies the setup prompt, then opens the chosen client with it",
   const { aiToolName, aiToolPromptLink } = await import("../src/features/ai-connection/lib/ai-tools.ts");
   assert.equal(aiToolName("ChatGPT"), "ChatGPT");
   assert.equal(aiToolName("Claude Code"), "Claude");
+  assert.equal(aiToolName("Antigravity"), "Antigravity");
   assert.equal(aiToolPromptLink("Claude Code", "a b"), "claude://claude.ai/new?q=a%20b");
   assert.equal(aiToolPromptLink("ChatGPT", "a b"), "codex://new?prompt=a%20b");
+  assert.equal(aiToolPromptLink("Antigravity", "a b"), "antigravity://");
   const opened: string[] = [];
   const copied: string[] = [];
   const ok = await copyAndOpenPrompt("install", "Cursor", { copyText: async (text) => { copied.push(text); return true; }, openUrl: (url) => { opened.push(url); } }, "en");

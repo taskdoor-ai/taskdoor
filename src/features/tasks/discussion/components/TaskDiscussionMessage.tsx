@@ -140,7 +140,7 @@ export function TaskDiscussionMessage({ message, parent, currentUser, currentUse
     </button>}
   </div>;
 
-  return <li className={`task-discussion-feed-message${pinned ? " is-pinned" : ""}`} data-revealed={revealed || undefined} onContextMenu={event => { if (revealed) event.preventDefault(); }} ref={recordRef} onPointerCancel={cancelLongPress} onPointerDown={startLongPress} onPointerMove={moveLongPress} onPointerUp={cancelLongPress}>
+  return <li className={`task-discussion-feed-message${pinned ? " is-pinned" : ""}${highlighted ? " is-attention" : ""}`} data-revealed={revealed || undefined} onContextMenu={event => { if (revealed) event.preventDefault(); }} ref={recordRef} onPointerCancel={cancelLongPress} onPointerDown={startLongPress} onPointerMove={moveLongPress} onPointerUp={cancelLongPress}>
     <PersonAvatar className="task-discussion-feed-avatar" name={message.author} personId={message.author} size="sm" />
     <div className={`task-discussion-record${highlighted ? " is-attention" : ""}`} data-subtask-suggestion-focus-return id={`task-activity-${message.id}`} tabIndex={-1}>
       <header className="task-discussion-feed-header">

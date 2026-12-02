@@ -1,4 +1,4 @@
-export const localAgentIds = ["ChatGPT", "Claude Code", "WorkBuddy", "Cursor"] as const;
+export const localAgentIds = ["ChatGPT", "Claude Code", "WorkBuddy", "Cursor", "Antigravity"] as const;
 export type LocalAgentId = typeof localAgentIds[number];
 export type LocalAgentProbe = { status: "available" | "missing" | "unsupported" | "error"; detail?: string };
 export type LocalAgentCheck = { agent: LocalAgentId; checkedAt: string; desktop: LocalAgentProbe; cli: LocalAgentProbe };
