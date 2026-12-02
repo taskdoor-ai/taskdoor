@@ -21,10 +21,12 @@
   .discussion-filter-selection > .discussion-filter-clear { flex-basis: 40px; width: 40px; height: 42px; }
 }
 .task-discussion-feed-list { --discussion-avatar-size: 28px; --discussion-avatar-gap: 12px; --discussion-identity-gap: 8px; --discussion-row-gap: 32px; display: grid; gap: var(--discussion-row-gap); margin: 0; padding: 0; list-style: none; }
-.task-discussion-feed-message { position: relative; display: grid; min-width: 0; grid-template-columns: var(--discussion-avatar-size) minmax(0, 1fr); align-items: start; gap: var(--discussion-avatar-gap); }
+.task-discussion-feed-message { position: relative; isolation: isolate; display: grid; min-width: 0; grid-template-columns: var(--discussion-avatar-size) minmax(0, 1fr); align-items: start; gap: var(--discussion-avatar-gap); }
+.task-discussion-feed-message::before { position: absolute; z-index: -1; inset: -10px -12px; border-radius: var(--ad-radius-card); background: transparent; content: ""; pointer-events: none; transition: background-color 280ms ease; }
+.task-discussion-feed-message:is(.is-attention, :has(> .task-discussion-record.is-attention))::before { background: color-mix(in srgb, var(--ad-surface-subtle) 65%, transparent); }
 .task-discussion-feed-message:not(:last-child)::after { position: absolute; inset-inline: 0; bottom: calc(var(--discussion-row-gap) / -2); border-bottom: 1px dashed var(--ad-border); content: ""; pointer-events: none; }
 .task-discussion-feed-message > .task-discussion-record { min-width: 0; margin: 0; padding: 0; border-radius: 6px; scroll-margin-block: 18px; transition: background-color 180ms ease, box-shadow 180ms ease; }
-.task-discussion-feed-message > .task-discussion-record.is-attention { background: var(--ad-surface-subtle); box-shadow: 0 0 0 1px var(--ad-border-strong); }
+.task-discussion-feed-message > .task-discussion-record.is-attention { background: transparent; box-shadow: none; }
 .task-discussion-feed-message .task-discussion-feed-header { display: flex; min-width: 0; min-height: var(--discussion-avatar-size); align-items: center; flex-wrap: nowrap; gap: 12px; }
 .task-discussion-feed-header-actions { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 8px; margin-inline-start: auto; }
 .task-discussion-feed-menu-trigger { display: inline-grid; width: 28px; height: 28px; flex: 0 0 auto; place-items: center; margin-inline-start: 0; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--ad-ink-tertiary); cursor: pointer; }
@@ -93,6 +95,7 @@
 .task-discussion-inline-reply .discussion-composer-attachments { flex-shrink: 0; max-height: min(112px, 16dvh); overflow-y: auto; }
 @media (max-width: 640px) {
   .task-discussion-feed-list { --discussion-avatar-gap: 10px; --discussion-row-gap: 28px; }
+  .task-discussion-feed-message::before { inset: -8px -8px; }
   .task-discussion-feed-header { gap: 8px; }
 }
 @media (max-width: 640px), (pointer: coarse) {
@@ -107,6 +110,7 @@
   .task-discussion-feed-file .discussion-attachment-card[data-preview="image"] .discussion-attachment-info { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .task-discussion-feed-message::before,
   .task-discussion-feed-message > .task-discussion-record { transition: none; }
   .task-discussion-feed-file .discussion-attachment-info { transition: none; }
 }

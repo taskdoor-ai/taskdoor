@@ -20,7 +20,7 @@ const knownAgents: Array<[AgentIconId, ...string[]]> = [
   ["Cursor", "cursor"],
   ["WorkBuddy", "workbuddy"],
   ["GitHub Copilot", "copilot"],
-  ["Antigravity", "antigravity"],
+  ["Antigravity", "antigravity", "=agy"],
   ["Gemini CLI", "gemini"],
   ["Agoragentic", "agoragentic"],
   ["Amp", "=amp", "ampcode", "sourcegraph"],

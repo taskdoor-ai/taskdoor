@@ -118,3 +118,69 @@ test("普通事件保持原单条操作，文件区域不被当成讨论读取",
     assert.deepEqual(opens, [["task-a", target]]);
   }
 });
+
+test("点击或键盘激活讨论消息摘录区域可定位到对应讨论，且不拦截内部附件链接", () => {
+  let reads = 0;
+  const opens: unknown[][] = [];
+  const target = { area: "discussion" as const, activityId: "post-a" };
+  const attachment = { fileId: "file-a", version: 1, name: "方案.pdf" };
+  const nodes = capture({
+    item: {
+      id: "discussion-excerpt-jump",
+      kind: "mention",
+      task: { id: "task-a", title: "任务甲" },
+      target,
+      content: "@作者 在",
+      contentAfterTask: " 的讨论中提及了你。",
+      excerpt: "请确认最新讨论内容",
+      attachments: [attachment],
+      createdAt: "2026-10-16T01:00:00Z",
+      time: "",
+      read: false,
+    },
+    onRead: () => { reads++; },
+    onOpenTask: (...args) => { opens.push(args); },
+  });
+  const excerptBox = nodes.find(node => node.props.className === "notification-item-discussion-content")!;
+  assert.equal(excerptBox.props.role, "link");
+  assert.equal(excerptBox.props.tabIndex, 0);
+  let stopped = false;
+  excerptBox.props.onClick({ stopPropagation() { stopped = true; } });
+  assert.equal(stopped, true);
+  for (const key of ["Enter", " "]) {
+    let prevented = false;
+    let keyStopped = false;
+    excerptBox.props.onKeyDown({ key, target: excerptBox, currentTarget: excerptBox, preventDefault() { prevented = true; }, stopPropagation() { keyStopped = true; } });
+    assert.equal(prevented, true);
+    assert.equal(keyStopped, true);
+  }
+  excerptBox.props.onKeyDown({ key: "Enter", repeat: true, target: excerptBox, currentTarget: excerptBox, preventDefault() {} });
+  excerptBox.props.onKeyDown({ key: "Enter", target: "child", currentTarget: excerptBox, preventDefault() { assert.fail("子元素键盘事件不应在外层重复触发"); } });
+  assert.equal(reads, 0, "讨论导航在成功呈现前不提前标已读");
+  assert.deepEqual(opens, [["task-a", target], ["task-a", target], ["task-a", target]]);
+
+  const attachmentLink = nodes.find(node => node.props.className === "notification-attachment-link")!;
+  let attachmentStopped = false;
+  attachmentLink.props.onClick({ stopPropagation() { attachmentStopped = true; } });
+  assert.equal(attachmentStopped, true);
+  assert.deepEqual(opens.at(-1), ["task-a", { area: "discussion", activityId: "post-a", attachment: { fileId: "file-a", version: 1 } }]);
+
+  const fileTargetNodes = capture({
+    item: {
+      id: "file-target-excerpt",
+      kind: "mention",
+      task: { id: "task-a", title: "任务甲" },
+      target: { area: "files", fileId: "file-a" },
+      content: "@作者 提及了你",
+      excerpt: "非讨论目标",
+      createdAt: "2026-10-16T01:00:00Z",
+      time: "",
+      read: false,
+    },
+    onRead() {},
+    onOpenTask() {},
+  });
+  const nonDiscussionBox = fileTargetNodes.find(node => typeof node.props.className === "string" && node.props.className.includes("notification-item-discussion-content"))!;
+  assert.equal(nonDiscussionBox.props.role, undefined);
+  assert.equal(nonDiscussionBox.props.onClick, undefined);
+});

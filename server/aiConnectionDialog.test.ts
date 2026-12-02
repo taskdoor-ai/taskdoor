@@ -132,7 +132,7 @@ test("只导出原始上下文，不附加目标与结果要求，材料中的�
 test("四工具仅复制并尝试唤起，工作目录保持当前请求范围", async () => {
   const module = await import(moduleUrl);
   assert.equal(typeof module.copyAndOpenAiContext, "function");
-  for (const agent of ["ChatGPT", "Claude Code", "WorkBuddy", "Cursor"]) {
+  for (const agent of ["ChatGPT", "Claude Code", "WorkBuddy", "Cursor", "Antigravity"]) {
     let copied = "";
     let opened = "";
     const result = await module.copyAndOpenAiContext(request, agent, {
@@ -149,6 +149,7 @@ test("四工具仅复制并尝试唤起，工作目录保持当前请求范围",
     if (agent === "Claude Code") { assert.equal(url.protocol, "claude:"); assert.equal(url.searchParams.get("folder"), request.workspacePath); assert.equal(url.searchParams.get("q"), copied); }
     if (agent === "WorkBuddy") { assert.equal(opened, "workbuddy://"); assert.match(result.message, /请在 WorkBuddy 中粘贴上下文/); }
     if (agent === "Cursor") assert.equal(opened, "cursor://file/work/current-task");
+    if (agent === "Antigravity") assert.equal(opened, "antigravity://file/work/current-task");
   }
 });
 

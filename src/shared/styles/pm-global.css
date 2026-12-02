@@ -6924,6 +6924,7 @@ button:disabled {
 .ai-agent-mark > svg, .ai-agent-mark > img { display: block; width: 22px; height: 22px; object-fit: contain; }
 .ai-agent-mark.workbuddy { background: color-mix(in srgb, #01c886 10%, var(--ad-surface)); color: var(--ad-route-ink); }
 .ai-agent-mark.cursor { background: color-mix(in srgb, var(--ad-ink) 7%, var(--ad-surface)); color: var(--ad-ink); }
+.ai-agent-mark.antigravity { background: color-mix(in srgb, #3186ff 10%, var(--ad-surface)); color: var(--ad-ink); }
 .ai-agent-options button > span:nth-child(2) > * { display: block; margin: 0; }
 .ai-agent-options button > span:nth-child(2) strong { font-size: 10px; }
 .ai-agent-options button > span:nth-child(2) small { margin-top: 3px; color: var(--ad-ink-tertiary); font-size: 8px; line-height: 1.45; }

@@ -302,6 +302,10 @@ export function NotificationItem({ item, teamName, onRead, onOpenTask, now = Dat
     if (!fileEvent && !item.target) onRead();
     onOpenTask(task.id, fileEvent ? undefined : discussionTarget);
   } : undefined;
+  const openDiscussion = !fileEvent && task && onOpenTask && (!item.target || item.target.area === "discussion") ? () => {
+    if (!item.target) onRead();
+    onOpenTask(task.id, discussionTarget);
+  } : undefined;
   const openFile = fileEvent && file?.name.trim() && task && onOpenTask
     && file.id.trim()
     && item.kind !== "file-deleted" && file.state !== "deleted" && file.state !== "unavailable"
@@ -338,7 +342,22 @@ export function NotificationItem({ item, teamName, onRead, onOpenTask, now = Dat
       </>}</span>
       {task && (fileEvent ? <span className="notification-item-task-context"><span>{locale === "en" ? "Task: " : "任务："}</span>{taskReference}</span>
         : <>{" "}{taskReference}{item.contentAfterTask}</>)}
-      {(excerpt || attachments.length > 0) && <span className={`notification-item-discussion-content${attachments.length ? "" : " notification-item-discussion-content-text-only"}`}>
+      {(excerpt || attachments.length > 0) && <span
+        className={`notification-item-discussion-content${attachments.length ? "" : " notification-item-discussion-content-text-only"}`}
+        onClick={openDiscussion ? event => {
+          event?.stopPropagation?.();
+          openDiscussion();
+        } : undefined}
+        onKeyDown={openDiscussion ? event => {
+          if (event.target !== event.currentTarget) return;
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          event.stopPropagation?.();
+          if (!event.repeat) openDiscussion();
+        } : undefined}
+        role={openDiscussion ? "link" : undefined}
+        tabIndex={openDiscussion ? 0 : undefined}
+      >
       {excerpt && <span className="notification-item-excerpt"><span className="notification-item-excerpt-lines">{excerpt}</span></span>}
       {excerpt && attachments.length > 0 && " "}
       {attachments.length > 0 && <span aria-label={locale === "en" ? "Discussion attachments" : "讨论附件"} className="notification-item-attachments" role="list">
@@ -350,9 +369,13 @@ export function NotificationItem({ item, teamName, onRead, onOpenTask, now = Dat
               attachment: { fileId: attachment.fileId, version: attachment.version } }) : undefined;
           return <span className="notification-attachment-item" key={`${attachment.fileId}:${attachment.version}:${index}`} role="listitem">
             {index > 0 && <span aria-hidden="true">{locale === "en" ? ", " : "、"}</span>}
-            {openAttachment ? <span className="notification-attachment-link" onClick={openAttachment} onKeyDown={event => {
+            {openAttachment ? <span className="notification-attachment-link" onClick={event => {
+              event?.stopPropagation?.();
+              openAttachment();
+            }} onKeyDown={event => {
               if (event.key !== "Enter" && event.key !== " ") return;
               event.preventDefault();
+              event.stopPropagation?.();
               if (!event.repeat) openAttachment();
             }} role="link" tabIndex={0} title={name}>{name}</span>
               : <span aria-disabled="true" className="notification-attachment-reference" title={name}>{name}</span>}

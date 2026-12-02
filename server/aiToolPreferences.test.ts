@@ -13,10 +13,10 @@ test("旧 CodeBuddy 偏好迁移到 WorkBuddy，保留默认、位置和使用�
   const access = { ...storage(), read: () => raw };
   const store = createAiToolPreferenceStore(access);
   assert.equal(defaultAiTool(store.getSnapshot()), "WorkBuddy");
-  assert.deepEqual(store.getSnapshot().order, ["WorkBuddy", "Cursor", "ChatGPT", "Claude Code"]);
+  assert.deepEqual(store.getSnapshot().order, ["WorkBuddy", "Cursor", "ChatGPT", "Claude Code", "Antigravity"]);
   assert.deepEqual(store.getSnapshot().used, ["WorkBuddy", "Cursor"]);
   const reverse = parseAiToolPreferences(JSON.stringify({ version: 1, order: ["Cursor", "WorkBuddy", "Claude Code", "CodeBuddy", "ChatGPT"], used: ["WorkBuddy", "CodeBuddy"] }));
-  assert.deepEqual(reverse.order, ["Cursor", "WorkBuddy", "Claude Code", "ChatGPT"]);
+  assert.deepEqual(reverse.order, ["Cursor", "WorkBuddy", "Claude Code", "ChatGPT", "Antigravity"]);
   assert.deepEqual(reverse.used, ["WorkBuddy"]);
 });
 
@@ -38,7 +38,7 @@ test("最近打开的工具自动置顶，重复使用旧工具也更新默认�
   assert.equal(defaultAiTool(store.getSnapshot()), "Claude Code");
   store.recordAttempt("WorkBuddy", "open-attempted");
   assert.equal(defaultAiTool(store.getSnapshot()), "WorkBuddy");
-  assert.deepEqual(store.getSnapshot().order, ["WorkBuddy", "Claude Code", "ChatGPT", "Cursor"]);
+  assert.deepEqual(store.getSnapshot().order, ["WorkBuddy", "Claude Code", "ChatGPT", "Cursor", "Antigravity"]);
   assert.deepEqual(store.getSnapshot().used, ["WorkBuddy", "Claude Code"]);
   for (const status of ["copy-failed", "open-failed", "cancelled", "preview"]) store.recordAttempt("Cursor", status);
   assert.equal(defaultAiTool(store.getSnapshot()), "WorkBuddy");
@@ -53,7 +53,7 @@ test("损坏、未知和重复ID安全归一化，始终保留全部可选择工
     assert.equal(defaultAiTool(result), null);
   }
   const result = parseAiToolPreferences(JSON.stringify({ version: 1, order: ["Cursor", "other", "Cursor"], used: ["other", "Cursor", "Cursor"] }));
-  assert.deepEqual(result.order, ["Cursor", "ChatGPT", "Claude Code", "WorkBuddy"]);
+  assert.deepEqual(result.order, ["Cursor", "ChatGPT", "Claude Code", "WorkBuddy", "Antigravity"]);
   assert.deepEqual(result.used, ["Cursor"]);
 });
 

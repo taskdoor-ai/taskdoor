@@ -13,7 +13,7 @@ import { browserTransferActions, copyAndOpenPrompt, type AiTransferResult } from
 import { aiToolName, isAiTool } from "@/features/ai-connection/lib/ai-tools";
 import { buildOnboardingConnectionPrompt, type ConnectionMethod } from "@/features/ai-connection/lib/onboarding-prompt";
 
-const agents = ["ChatGPT", "Claude Code", "WorkBuddy", "Cursor"] as const;
+const agents = ["ChatGPT", "Claude Code", "WorkBuddy", "Cursor", "Antigravity"] as const;
 type Agent = (typeof agents)[number];
 const agentIcons: Record<(typeof agents)[number], string> = agentIconUrls;
 type ConnectionHistory = Partial<Record<Agent, string>>;
