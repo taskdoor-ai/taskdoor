@@ -127,7 +127,7 @@ type TaskDetailProps = {
   discussionReferenceTasks?: DiscussionReferenceTask[];
   onOpenDiscussionReferenceTask?: (taskId: string) => void;
   onDiscussionSave?: (current: CollaborationSnapshot, next: CollaborationSnapshot, message: CollaborationMessage) => CollaborationSnapshot;
-  onDiscussionRead?: (taskId: string, activityIds: string[], readThrough: string) => void;
+  onDiscussionRead?: (taskId: string, activityIds: string[], readThrough: string, sourceTeamId?: string) => void;
   onPathSelect?: (nodeId: string) => void;
   onBackToList?: () => void;
   hidePathNavigation?: boolean;
@@ -468,6 +468,7 @@ export function TaskDetail({
         const trigger = record.querySelector<HTMLElement>(`[data-key="${CSS.escape(`${source.ref.fileId}:${source.ref.version}`)}"]`) ?? record;
         trigger.scrollIntoView({ block: "nearest" });
         trigger.focus({ preventScroll: true });
+        setDiscussionReadRequestSequence(sequence => sequence + 1);
         openFile(source.file.id, source.ref.version, true, trigger);
         onInitialAttentionTargetHandled?.();
       }, 0);
@@ -496,6 +497,9 @@ export function TaskDetail({
       if (!target && !isInsight) setAttentionMessage(d('recordUnavailable'));
       target?.scrollIntoView({ block: "center" });
       target?.focus({ preventScroll: true });
+      if (record && isDiscussionActivity(record) && target?.getClientRects().length && !target.closest('[hidden], [aria-hidden="true"]')) {
+        setDiscussionReadRequestSequence(sequence => sequence + 1);
+      }
       onInitialAttentionTargetHandled?.();
     }, 0);
     return () => window.clearTimeout(timer);
@@ -899,7 +903,7 @@ export function TaskDetail({
         </div>    </section>}
 
     <section aria-labelledby="task-detail-tab-discussion" className="task-detail-section task-discussion-panel first-section" hidden={visibleTab !== "discussion"} id="task-detail-panel-discussion" role="tabpanel" tabIndex={-1}>
-      <TaskDiscussion composerTools={receivesDiscussionChoice ? <DiscussionNotificationToggle memberId={currentUserId} taskId={taskId} teamId={teamId} /> : undefined} teamId={teamId ?? ""} taskId={taskId} canPin={canPinDiscussion} active={visibleTab === 'discussion'} readable={!collaboration.error} readRequestSequence={discussionReadRequestSequence} onRead={(ids, through) => onDiscussionRead?.(taskId, ids, through)} activities={activities} attentionTarget={discussionAttention} draftInsertion={discussionInsertion} currentUser={currentUserId} currentUserName={currentUser} draftKey={collaboration.scopeKey} files={allFiles} key={taskId} onConnectAi={openDiscussionAi} onOpenFile={(id, version) => openFile(id, version, true)} onPreviewAttachment={previewAttachment} onPost={(draft, replyToId) => { postDiscussion(draft, replyToId); if (!replyToId && discussionInsertion) { discussionInsertion.onPublished(draft); setDiscussionInsertion(undefined); } }} onDelete={deleteDiscussion} people={discussionMentionPeople}
+      <TaskDiscussion composerTools={receivesDiscussionChoice ? <DiscussionNotificationToggle memberId={currentUserId} taskId={taskId} teamId={teamId} /> : undefined} teamId={teamId ?? ""} taskId={taskId} canPin={canPinDiscussion} active={visibleTab === 'discussion'} readable={!collaboration.error} readRequestSequence={discussionReadRequestSequence} onRead={(ids, through) => onDiscussionRead?.(taskId, ids, through, teamId)} activities={activities} attentionTarget={discussionAttention} draftInsertion={discussionInsertion} currentUser={currentUserId} currentUserName={currentUser} draftKey={collaboration.scopeKey} files={allFiles} key={taskId} onConnectAi={openDiscussionAi} onOpenFile={(id, version) => openFile(id, version, true)} onPreviewAttachment={previewAttachment} onPost={(draft, replyToId) => { postDiscussion(draft, replyToId); if (!replyToId && discussionInsertion) { discussionInsertion.onPublished(draft); setDiscussionInsertion(undefined); } }} onDelete={deleteDiscussion} people={discussionMentionPeople}
         onCreateSubtask={onCreateDiscussionSubtask && !collaboration.error ? openDiscussionSubtask : undefined} creatingSubtask={Boolean(discussionSubtaskSource)} retainedSubtaskSources={discussionSubtaskSource ? [discussionSubtaskSource] : []} renderAfterMessage={renderDiscussionSubtask} followupsByMessageId={discussionFollowups} onOpenFollowupTask={onOpenRelatedTask} referenceTasks={discussionReferenceTasks} onOpenReferenceTask={onOpenDiscussionReferenceTask} renderSuggestions={messageId => renderSubtaskSuggestions(messageId)} />
     </section>
 

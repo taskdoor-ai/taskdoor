@@ -453,9 +453,9 @@ function App() {
   const [taskAttentionTarget, setTaskAttentionTarget] = useState<TaskAttentionTarget | null>(null);
   const [discussionReadReceipt, setDiscussionReadReceipt] = useState<DiscussionReadReceipt>();
   const discussionReadSequence = useRef(0);
-  const recordDiscussionRead = useCallback((taskId: string, activityIds: string[], readThrough: string) => {
+  const recordDiscussionRead = useCallback((taskId: string, activityIds: string[], readThrough: string, sourceTeamId?: string) => {
     if (taskId !== selectedTaskId || activeSection !== "tasks") return;
-    setDiscussionReadReceipt({ teamId: activeTeamId, userId: currentUserId, taskId, activityIds, readThrough, sequence: ++discussionReadSequence.current });
+    setDiscussionReadReceipt({ teamId: sourceTeamId || activeTeamId, userId: currentUserId, taskId, activityIds, readThrough, sequence: ++discussionReadSequence.current });
   }, [activeTeamId, currentUserId, selectedTaskId, activeSection]);
   const finishDiscussionRead = useCallback((sequence: number) => {
     setDiscussionReadReceipt(current => current?.sequence === sequence ? undefined : current);
