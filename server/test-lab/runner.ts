@@ -1,7 +1,7 @@
 import { discussionSubtaskRequestSchema, parseDiscussionSubtaskDraft } from "../../src/features/tasks/lib/discussion-subtask-draft.ts";
 import {caseGroupingProblem} from '../../src/test-lab/case-groups.ts';
 import {memberResponseSchema} from './member-response-schema.ts';
-import {analysisResponseSchema} from './analysis-response-schema.ts';
+import {activityAnalysisChartRule,analysisResponseSchema,confirmedAnalysisChartRule,recordedAnalysisChartRule,splitConfirmedAnalysisChartRule,structuredAnalysisProgress} from './analysis-response-schema.ts';
 import {buildPreviewInput,buildTaskPreviewResponseSchema} from './task-preview.ts';
 import {generateTaskPreview} from './preview-generation.ts';
 import {previewCaseForEvaluation,isTaskPreviewCase} from '../../src/test-lab/task-preview-case.ts';
@@ -23,6 +23,7 @@ import { preflightWorkflow } from './workflows.ts';
 import {isSubtaskSuggestionsCase} from '../../src/test-lab/subtask-case.ts';
 import {buildSubtaskInput} from './subtask-suggestions.ts';
 import {generateSubtaskSuggestions} from './subtask-generation.ts';
+import {applyWeightedAnalysisProgress} from './task-analysis-estimate.ts';
 
 export function createRunner(store:LabStore,options:ModelOptions,modelCall:ModelCall=callModel,engine?:EvaluationEngine,judge?:{model:string;models?:string[];configured:boolean;review:(id:string)=>Promise<LabRun>},mcp?:McpConfig,mcpCall:typeof executeMcpEvaluation=executeMcpEvaluation){
   const queue:string[]=[];
@@ -96,11 +97,12 @@ export function createRunner(store:LabStore,options:ModelOptions,modelCall:Model
           }else{
           sandbox=applyEvents(sandbox,step);result.after=structuredClone(sandbox);
           const input=buildModelInput(sandbox,run.caseSnapshot,step,id,get(id).steps);result.input=input;result.promptHash=hash(skill.instructions+'\n'+JSON.stringify(input));
-          const outputSchema=step.skillId==='agentdoor-task-status-analyzer'&&/TASK-ANALYSIS-(2026-10-11-v7|2026-10-14-v(?:8|9|10)|2026-11-10-v(?:11|12|13|14|15))/.test(skill.snapshot)&&supportsPreviewSchema(run.model)?analysisResponseSchema(input):step.skillId==='agentdoor-member-matcher'&&skill.snapshot.includes('MEMBER-MATCH-2026-10-11-v2')&&supportsPreviewSchema(run.model)?memberResponseSchema({candidateMemberIds:"candidateMemberIds" in input?input.candidateMemberIds:undefined}):undefined;
+          const outputSchema=step.skillId==='agentdoor-task-status-analyzer'&&structuredAnalysisProgress.test(skill.snapshot)&&supportsPreviewSchema(run.model)?analysisResponseSchema(input,recordedAnalysisChartRule.test(skill.snapshot),activityAnalysisChartRule.test(skill.snapshot),confirmedAnalysisChartRule.test(skill.snapshot),splitConfirmedAnalysisChartRule.test(skill.snapshot)):step.skillId==='agentdoor-member-matcher'&&skill.snapshot.includes('MEMBER-MATCH-2026-10-11-v2')&&supportsPreviewSchema(run.model)?memberResponseSchema({candidateMemberIds:"candidateMemberIds" in input?input.candidateMemberIds:undefined}):undefined;
           result.modelSettings={maxOutputTokens:options.maxOutputTokens,responseFormat:outputSchema?'json_schema':'json_object',...(outputSchema?{outputSchemaHash:hash(JSON.stringify(outputSchema))}:{})};
           const response=await modelCall({...options,model:run.model,outputSchema},skill.instructions,input,controller.signal);result.rawOutput=response.rawOutput;result.usage=response.usage;
           if(controller.signal.aborted)throw new Error('运行已取消');
           try{result.output=JSON.parse(response.rawOutput);}catch{throw new Error('模型输出不是有效 JSON；原文已保留，未自动修复或重试');}
+          if(step.skillId==='agentdoor-task-status-analyzer'&&recordedAnalysisChartRule.test(skill.snapshot)) result.output=applyWeightedAnalysisProgress(result.output,input);
           result.structureErrors=validateOutput(step.skillId,result.output,input);result.structure=result.structureErrors.length?'failed':'passed';
           result.assertions=[...evaluateAssertions(result.output,run.caseSnapshot.assertions.filter(a=>a.stepId===step.id)),...evaluateStrictAnalysisRelations(run.caseSnapshot,step.id,result.output)];
           }

@@ -20,6 +20,7 @@ export function rollupProgressHistory(children: readonly TaskProgressComparisonS
 
 /** Combine saved future delivery checkpoints; missing child forecasts never become zeroes. */
 export function rollupProgressForecast(children: readonly TaskProgressComparisonSeries[], latest: ProgressWorkloadSnapshot): ProgressForecastTrend | undefined {
+  if (!latest.scopeVersion) return undefined;
   const models = children.map(child => getTaskProgressComparison(child));
   if (!models.length || models.some(model => !model || model.latest.at > latest.at
     || model.latest.completedMinutes < model.latest.scopeMinutes && (!model.forecastPoints.length || model.forecastOn! < latest.at))) return undefined;

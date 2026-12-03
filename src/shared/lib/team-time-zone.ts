@@ -1,7 +1,6 @@
-import { getDateTimeFormatter } from "@/shared/lib/date-time-format";
+import { getDateTimeFormatter, LEGACY_TEAM_TIME_ZONE } from "@/shared/lib/date-time-format";
 
-/** Teams saved before timezone metadata keep the demo's original calendar. */
-export const LEGACY_TEAM_TIME_ZONE = "Asia/Shanghai";
+export { LEGACY_TEAM_TIME_ZONE };
 
 export function isValidTimeZone(value: unknown): value is string {
   if (typeof value !== "string" || !value.trim()) return false;

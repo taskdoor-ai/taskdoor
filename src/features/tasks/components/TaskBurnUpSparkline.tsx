@@ -49,9 +49,11 @@ export function TaskBurnUpSparkline({ compact = false, assessment, breakdown, ef
   const [progressTipOpen, setProgressTipOpen] = useState(false);
   const { coverage } = model;
   const hasCoordinates = resolved.hasTrend;
+  const hasPartialEstimate = Boolean(timing?.partialBasis?.length);
   const dateAxis = hasCoordinates && timing && model.latest ? layoutBurnUpDateAxis({ locale, translate: p,
     model: timing, start: new Date(plotStart).toISOString().slice(0, 10), end: new Date(plotEnd).toISOString().slice(0, 10), asOf: taskCalendarDate(model.latest.at, timeZone)!,
     historyStartOn: taskCalendarDate(model.points[0]?.at, timeZone) ?? undefined,
+    observationLabel: hasPartialEstimate ? "上次记录" : undefined,
     startX: 4, endX: model.width - 4, asOfX: referenceX(model.latest.at), dueX: timing.dueOn ? referenceX(timing.dueOn) : null, finishX: timing.finishOn ? referenceX(timing.finishOn) : null, fontSize: 13,
   }) : undefined;
   const incompleteEstimate = Boolean(coverage && !coverage.isComplete) || (resolved.state === "partial" && !coverage);
@@ -61,7 +63,8 @@ export function TaskBurnUpSparkline({ compact = false, assessment, breakdown, ef
   const latestPlot = model.points.at(-1);
   const scopeEnd = [timing?.dueOn, timing?.finishOn].filter((at): at is string=>Boolean(at && latestPlot && Date.parse(at)>latestPlot.timestamp)).sort().at(-1);
   const projectScope = Boolean(scopeEnd && latestPlot?.scopeY != null && latestPlot.scopeHours!>0 && !incompleteEstimate
-    && resolved.state!=="invalid" && resolved.state!=="stale" && !timing?.cancelled && !timing?.completedOn && timing?.sourceLabel!=="用户确认");
+    && resolved.state!=="invalid" && resolved.state!=="stale" && !hasPartialEstimate
+    && !timing?.cancelled && !timing?.completedOn && timing?.sourceLabel!=="用户确认");
   const unknownHours = Boolean(latest && (latest.scopeHours === null || latest.completedHours === null));
   const currentDataIssue = incompleteEstimate || unknownHours;
   const estimateLabel = incompleteEstimate ? p("估算不完整") : p("工作量未知");

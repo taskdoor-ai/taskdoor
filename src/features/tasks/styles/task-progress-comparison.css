@@ -1,4 +1,8 @@
 .task-burnup, .task-progress-comparison, .task-progress-race-track { --progress-actual: var(--ad-route); --progress-expected: var(--ad-tag-purple-ink); }
+
+.task-ai-partial-basis { margin-block-start: var(--ad-space-3); color: var(--ad-ink-secondary); font-size: var(--ad-text-caption); }
+.task-ai-partial-basis p { margin: 0; color: var(--ad-ink); font-weight: 500; }
+.task-ai-partial-basis ul { margin: var(--ad-space-1) 0 0; padding-inline-start: 1.25em; list-style: disc; }
 .task-progress-comparison .task-burnup-heading { flex-wrap: wrap; }
 .task-progress-actual-metric { display: flex; align-items: baseline; gap: var(--ad-space-2); }
 .task-progress-actual-metric > span { color: var(--ad-ink-tertiary); font-size: var(--ad-text-caption); }
@@ -20,6 +24,8 @@
 .task-progress-comparison .task-burnup-legend { flex-wrap: wrap; }
 .task-burnup-legend strong { font-weight: 500; font-variant-numeric: tabular-nums; }
 .task-burnup-legend > .task-progress-legend-actual::before { border-top-color: var(--progress-actual); border-top-width: 3px; }
+.task-burnup-legend > .task-progress-legend-assessment { color: var(--progress-expected); }
+.task-burnup-legend > .task-progress-legend-assessment::before { flex: 0 0 7px; height: 7px; border: 0; border-radius: 50%; background: var(--progress-expected); }
 .task-burnup-legend > .task-progress-legend-expected::before { flex: 0 0 2px; width: 2px; height: 12px; border-top: 0; border-left: 2px dashed var(--progress-expected); }
 .task-burnup-legend > .task-progress-legend-expected { color:var(--progress-expected); }
 .task-burnup-legend > .task-progress-legend-expected[data-trend="true"]::before { flex-basis: 14px; width: 14px; height: 0; border-left: 0; border-top: 2px dashed var(--progress-expected); }
@@ -150,7 +156,7 @@
 .task-progress-chart-time-status[data-relation="ahead"] { color:var(--ad-tag-green-ink); }
 .task-progress-chart-time-status[data-relation="behind"] { color:var(--ad-tag-amber-ink); }
 .task-progress-chart-time-status[data-relation="on-track"] { color:var(--ad-route-ink); }
-.task-progress-chart-time-delta { background:var(--ad-surface); color:var(--ad-ink-tertiary); font-family:var(--ad-font-sans); font-weight:500; line-height:1.3; text-align:center; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.task-progress-chart-time-delta { color:var(--ad-ink-tertiary); font-family:var(--ad-font-sans); font-weight:500; line-height:1.3; text-align:center; white-space:nowrap; font-variant-numeric:tabular-nums; }
 .task-progress-chart-time-link, .task-progress-chart-finish-node { stroke:var(--ad-tag-purple-ink); stroke-width:1.5; stroke-dasharray:4 3; vector-effect:non-scaling-stroke; }
 .task-progress-chart-plan-node { fill:var(--ad-ink-tertiary); }
 .task-progress-chart-time-comparison[data-kind="completed"] .task-progress-chart-time-link,
