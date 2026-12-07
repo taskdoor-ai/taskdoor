@@ -68,6 +68,7 @@ import { DiscussionNotificationToggle } from "@/features/tasks/discussion/compon
 import { discussionFollowers, readDiscussionNotificationPreference } from "@/features/tasks/discussion/lib/discussion-notification-preference";
 import { TaskFileExplorer } from "@/features/tasks/files/components/TaskFileExplorer";
 import { ALL_TASK_MEMBERS_MENTION_ID, getDiscussionAttachment, getTaskFiles, deleteCollaborationMessage, mergeCollaborationMessages, postCollaborationMessage, replaceCollaborationFiles, type CollaborationMessage, type CollaborationSnapshot, type DiscussionDraft } from "@/features/tasks/lib/task-collaboration";
+import { shouldTouchTaskForFileTreeChange } from "@/features/tasks/lib/task-update-policy";
 import { useTaskCollaboration } from "@/features/tasks/lib/useTaskCollaboration";
 import { resolveDiscussionNotificationAttachment } from "@/features/tasks/lib/discussion-notification-source";
 import "@/features/tasks/styles/task-records.css";
@@ -909,7 +910,15 @@ export function TaskDetail({
 
       <section aria-labelledby="task-detail-tab-files" className="task-detail-section task-files-panel first-section" hidden={activeTab !== "files"} id="task-detail-panel-files" role="tabpanel">
       <TaskFileExplorer browserMode teamId={teamId} deletionAccess={{ ownerId: confirmedOwnerId, participantIds: currentParticipants, activeMemberIds: activityPeople }} discussionFiles={discussionFiles} transientPreviewFile={attachmentPreview?.taskId === taskId ? attachmentPreview.file : null} onPreviewClose={() => setAttachmentPreview(null)} onAnnotationExitControllerChange={onAnnotationExitControllerChange} onSaved={onFileSaved} currentUser={currentUser} currentUserId={currentUserId} onStartDiscussion={(draft, onPublished) => { setDiscussionInsertion({ id: crypto.randomUUID(), draft, onPublished }); setActiveTab("discussion"); }} files={taskFiles} focusedFileId={selectedFileId} focusedVersion={selectedFileVersion} focusedSequence={fileFocusSequence} focusedTrigger={activeTab === "discussion" ? filePreviewTrigger.current : null} preserveFocusedDirectory={activeTab === "discussion"} key={taskId} taskId={taskId} taskTitle={currentTitle} taskGoal={task.goal}
-        onNodesChange={files => collaboration.commit(snapshot => replaceCollaborationFiles(snapshot, files, { actorId: currentUserId, ownerId: confirmedOwnerId, participantIds: currentParticipants, activeMemberIds: activityPeople }))}
+        onNodesChange={files => {
+          let shouldTouch = false;
+          collaboration.commit(snapshot => {
+            const next = replaceCollaborationFiles(snapshot, files, { actorId: currentUserId, ownerId: confirmedOwnerId, participantIds: currentParticipants, activeMemberIds: activityPeople });
+            shouldTouch = next !== snapshot && shouldTouchTaskForFileTreeChange(getTaskFiles(snapshot.files), getTaskFiles(next.files));
+            return next;
+          });
+          if (shouldTouch) onFileSaved?.();
+        }}
         />
     </section>
 

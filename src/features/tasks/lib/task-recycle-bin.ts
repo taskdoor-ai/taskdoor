@@ -2,6 +2,7 @@ import { appendTaskActivity, createTaskChangeActivity } from '@/features/tasks/l
 import type { TeamResponsibilityProfile } from '@/ai/mock/data/memberProfiles';
 import type { TaskNode } from '@/shared/model/task-model';
 import { TASK_FILE_EDITS_STORAGE_PREFIX } from '@/features/tasks/files/lib/task-file-editing';
+import { touchTaskNodes } from '@/features/tasks/lib/task-update-policy';
 import { deleteWorkspaceTask, getTaskDeletionPreview, type SubtaskWorkspaceState } from '@/features/tasks/lib/workspace-subtask-editing';
 
 export const RECYCLE_BIN_KEY = 'agentdoor-task-recycle-bin';
@@ -63,14 +64,22 @@ export function changeRecycledTasks(state: SubtaskWorkspaceState, entries: Recyc
     if (restored.some(t => liveIds.has(t.id)) || new Set(restored.map(t => t.id)).size !== restored.length) throw new Error('任务标识发生冲突，未恢复任何任务。');
     if (restored.some(t => t.ownerId && !active.has(t.ownerId)) && !active.has(replacementOwner)) throw new Error('原负责人已离开，请先选择新的负责人。');
     const available = new Set([...state.nodes.filter(n => n.kind === 'task' && (!n.teamId || n.teamId === team.id)).map(n => n.id), ...restored.map(t => t.id)]);
+    const restoredAt = new Date(now).toISOString();
+    const restoredRootIds = new Set(selected.map(e => e.tasks[0].id));
+    const existingLiveIds = new Set(state.nodes.filter(n => n.kind === 'task').map(n => n.id));
     const clean = (t: TaskNode): TaskNode => ({ ...t, teamId: team.id,
       parentTaskId: t.parentTaskId && available.has(t.parentTaskId) ? t.parentTaskId : undefined,
       ownerId: t.ownerId && !active.has(t.ownerId) ? replacementOwner : t.ownerId,
       participantIds: t.participantIds?.filter(id => active.has(id)),
       proposedOwnerId: t.proposedOwnerId && active.has(t.proposedOwnerId) ? t.proposedOwnerId : undefined,
       dependsOnTaskIds: t.dependsOnTaskIds?.filter(id => available.has(id)),
+      ...(restoredRootIds.has(t.id) ? { updatedAt: restoredAt } : {}),
     });
-    next.nodes = [...state.nodes, ...restored.map(clean)];
+    const cleanedRestored = restored.map(clean);
+    const directParentsToTouch = cleanedRestored
+      .filter(t => restoredRootIds.has(t.id) && t.parentTaskId && existingLiveIds.has(t.parentTaskId))
+      .map(t => t.parentTaskId!);
+    next.nodes = touchTaskNodes([...state.nodes, ...cleanedRestored], directParentsToTouch, restoredAt);
     const byId = new Map(next.nodes.filter((n): n is TaskNode => n.kind === 'task').map(t => [t.id, t]));
     for (const task of restored) {
       let current = byId.get(task.id); const seen = new Set<string>();

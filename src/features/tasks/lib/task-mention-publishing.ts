@@ -44,8 +44,11 @@ export function publishTaskDiscussion<T extends ParticipantSnapshot>(input: Publ
   if (!posted) throw new Error("待发布消息不存在，输入已保留。");
   const added = mentioned.filter(id => id !== task.ownerId && !previous.includes(id));
   const participants = [...previous, ...added];
-  const nextNodes = added.length ? nodes.map(node => node.id === taskId ? { ...task, participantIds: participants, updatedAt: message.createdAt ?? new Date().toISOString() } : node) : nodes;
-  const activity = createTaskChangeActivity({ author: input.actorName, type: "participants-change", message: "通过 @ 加入任务参与者", changes: added.map(id => ({ label: "新增参与人", before: null, after: byId.get(id)!.name })) }, { id: `mention-participants:${message.id}`, now: new Date(message.createdAt ?? Date.now()) });
+  const updatedAt = posted.createdAt ?? message.createdAt ?? new Date().toISOString();
+  const nextNodes = nodes.map(node => node.id === taskId
+    ? { ...task, ...(added.length ? { participantIds: participants } : {}), updatedAt }
+    : node);
+  const activity = createTaskChangeActivity({ author: input.actorName, type: "participants-change", message: "通过 @ 加入任务参与者", changes: added.map(id => ({ label: "新增参与人", before: null, after: byId.get(id)!.name })) }, { id: `mention-participants:${message.id}`, now: new Date(updatedAt) });
   const nextActivities = activity ? appendTaskActivity(activities, taskId, activity) : activities;
   const seeds = activity && !input.seeds.some(node => node.id === taskId) ? [...input.seeds, { ...task }] : input.seeds;
   const legacySnapshots = added.length && input.legacySnapshots[taskId] ? { ...input.legacySnapshots, [taskId]: { ...input.legacySnapshots[taskId], participants } } : input.legacySnapshots;
@@ -58,10 +61,12 @@ export function publishTaskDiscussion<T extends ParticipantSnapshot>(input: Publ
     notifications = [...notifications, ...recipients.map(id => createDiscussionNotification(posted, id, "mention"))];
   }
   const snapshot = saveCollaboration(storage, input.scopeKey, current.revision, { ...next, notifications }, (key, serialized) => {
-    const writes: Array<[string, string]> = [[key, serialized]];
+    const writes: Array<[string, string]> = [
+      [key, serialized],
+      ["agentdoor-workspace-nodes", JSON.stringify(nextNodes)],
+    ];
     if (added.length) {
       writes.push(
-        ["agentdoor-workspace-nodes", JSON.stringify(nextNodes)],
         ["agentdoor-task-activity", JSON.stringify(nextActivities)],
         ["agentdoor-task-detail-seeds", JSON.stringify(seeds)],
         ["agentdoor-task-participant-invitations", JSON.stringify(nextInvitations)],
