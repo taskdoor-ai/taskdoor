@@ -14,7 +14,7 @@ export function TaskBurnUpNode({ x, y, date, lines, kind, radius = 9, children }
   y: number;
   date: string;
   lines: string[];
-  kind: "scope" | "completed" | "forecast" | "scope-forecast";
+  kind: "scope" | "completed" | "assessment" | "forecast" | "scope-forecast";
   radius?: number;
   children: React.ReactNode;
 }) {

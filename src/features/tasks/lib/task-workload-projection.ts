@@ -4,6 +4,7 @@ import type { TaskBurnUpSeries } from "@/shared/model/task-burn-up";
 import { getTaskEffortDistribution, type TaskEffortDistributionInput } from "@/features/tasks/lib/task-effort-distribution";
 import { getTaskProgressAssessment } from "@/features/tasks/lib/task-progress-assessment";
 import { getTaskProgressComparison, type TaskProgressComparisonSeries } from "@/features/tasks/lib/task-progress-comparison";
+import { getTaskPartialProgressEstimate, readTaskPartialProgressEstimate } from "@/features/tasks/lib/task-partial-progress";
 
 /** Shared evidence projection for the progress chart and the current-situation analysis. */
 export function getTaskWorkloadProjection({ comparison, progressTask, completedMinutesByTaskId, progressComparisonsByTaskId, effortTasks = [], hasSubtasks = effortTasks.length > 1, series, timeZone }: {
@@ -17,8 +18,17 @@ export function getTaskWorkloadProjection({ comparison, progressTask, completedM
   series?: TaskBurnUpSeries;
 }) {
   const assessment = getTaskProgressAssessment(series, effortTasks);
-  const mode: "example" | "detail" = assessment.source === "example" || (series?.source !== "recorded" && getTaskProgressComparison(comparison, timeZone)) ? "example" : "detail";
+  const mode: "example" | "detail" = assessment.source === "example"
+    || (series?.source !== "recorded" && comparison?.source === "example" && getTaskProgressComparison(comparison, timeZone)) ? "example" : "detail";
   const effort = getTaskEffortDistribution(effortTasks, mode);
+  const recorded = series?.source === "recorded";
+  const partialMode = mode === "example" || Object.values(progressComparisonsByTaskId ?? {}).some(item => item?.source === "example")
+    ? "example" : "detail";
+  const partialEstimate = readTaskPartialProgressEstimate(comparison?.partialEstimate)
+    ?? (hasSubtasks && (!recorded || assessment.progressRatio === null) ? getTaskPartialProgressEstimate({
+      effortTasks, progressTask, progressComparisonsByTaskId, completedMinutesByTaskId, timeZone,
+      mode: partialMode, effort: partialMode === mode ? effort : undefined,
+    }) : undefined);
   const childProgress = hasSubtasks ? effort.rows.map(row => getTaskProgressDisplay({timeZone, series:progressComparisonsByTaskId?.[row.id],
     task:effortTasks.find(task => task.id === row.id),scopeMinutes:row.minutes,
     completedMinutes:progressComparisonsByTaskId?.[row.id] ? undefined : completedMinutesByTaskId?.[row.id] ?? null,
@@ -27,7 +37,7 @@ export function getTaskWorkloadProjection({ comparison, progressTask, completedM
     ? childProgress.every(item => item.currentMinutes !== null) ? childProgress.reduce((sum,item)=>sum+item.currentMinutes!,0) : null : undefined;
   // Project the latest leaf observations at one date, without rewriting saved fixture history.
   let summaryComparison = comparison;
-  if (comparison && aggregate != null && effort.totalMinutes === comparison.workload.at(-1)?.scopeMinutes) {
+  if (!partialEstimate && comparison?.source === "example" && aggregate != null && effort.totalMinutes === comparison.workload.at(-1)?.scopeMinutes) {
     const asOf = [comparison.asOf,...childProgress.map(item=>item.asOf)].sort().at(-1)!;
     const point = {...comparison.workload.at(-1)!,at:asOf,completedMinutes:Math.round(aggregate),note:"按叶子当前完成量汇总；原 AI 快照保留"};
     summaryComparison = {...comparison,asOf,workload:asOf > comparison.asOf ? [...comparison.workload,point] : [...comparison.workload.slice(0,-1),point],
@@ -47,12 +57,15 @@ export function getTaskWorkloadProjection({ comparison, progressTask, completedM
     summaryComparison.forecastTrend = observations.every((item): item is TaskProgressComparisonSeries => Boolean(item))
       ? rollupProgressForecast(observations,point) : undefined;
   }
-  const recorded = series?.source === "recorded";
   const fallbackDisplay = getTaskProgressDisplay({timeZone, task:progressTask,
     scopeMinutes:recorded && assessment.scopeHours !== null ? assessment.scopeHours * 60 : effort.totalMinutes,
     completedMinutes:recorded ? assessment.completedHours === null ? null : assessment.completedHours * 60 : aggregate ?? null,
     sourceLabel:!recorded && aggregate !== undefined ? "子任务汇总" : undefined});
-  const display = series?.source !== "recorded" && summaryComparison && getTaskProgressComparison(summaryComparison, timeZone)
+  const display = partialEstimate
+    ? getTaskProgressDisplay({ timeZone, task: progressTask, series: summaryComparison, partialEstimate })
+    : summaryComparison?.source === "recorded" && getTaskProgressComparison(summaryComparison, timeZone)
+    ? getTaskProgressDisplay({timeZone,series:summaryComparison,task:progressTask,scopeMinutes:effort.totalMinutes ?? undefined})
+    : series?.source !== "recorded" && summaryComparison && getTaskProgressComparison(summaryComparison, timeZone)
     ? getTaskProgressDisplay({timeZone,series:summaryComparison,task:progressTask,scopeMinutes:effort.totalMinutes,completedMinutes:aggregate,sourceLabel:aggregate !== undefined ? "子任务汇总" : undefined})
     : fallbackDisplay;
   return { assessment, mode, effort, aggregate, comparison:summaryComparison, display };

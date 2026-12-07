@@ -3396,5 +3396,25 @@
   "aiTaskNumber": {"zh": "任务编号", "en": "Task number"},
   "discussionViaCli": {"zh": "通过 CLI", "en": "via CLI"},
   "discussionViaMcp": {"zh": "通过 MCP", "en": "via MCP"},
-  "discussionViaApi": {"zh": "通过 API", "en": "via API"}
+  "discussionViaApi": {"zh": "通过 API", "en": "via API"},
+  "partialProgressBasis": {
+    "zh": "依据不完整",
+    "en": "Incomplete basis"
+  },
+  "partialProgressFullEstimate": {
+    "zh": "该估值仅反映已纳入的工作。",
+    "en": "This estimate only reflects the work included."
+  },
+  "partialProgressUnknownWork": {
+    "zh": "{count} 项工作进度未知",
+    "en": "Work items with unknown progress ({count})"
+  },
+  "partialProgressMissingEffort": {
+    "zh": "{count} 个任务缺少工作量估算",
+    "en": "Tasks missing a workload estimate ({count})"
+  },
+  "partialProgressStaleEffort": {
+    "zh": "{count} 个任务的工作量估算已过期",
+    "en": "Tasks with an outdated workload estimate ({count})"
+  }
 }

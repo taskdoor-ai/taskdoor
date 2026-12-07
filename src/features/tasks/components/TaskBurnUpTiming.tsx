@@ -23,9 +23,14 @@ export function TaskBurnUpTimeDelta({model, startX, endX, dueX, finishX, y = 24,
   const inline = Math.abs(finishX - dueX) >= width + fontSize;
   const labelY = Math.max(fontSize, inline ? y : y - fontSize - 4);
   const radius = fontSize * .3;
+  const left = Math.min(dueX, finishX);
+  const right = Math.max(dueX, finishX);
+  const links = inline ? [[left, x - width / 2], [x + width / 2, right]] : [[left, right]];
   return <g className="task-progress-chart-time-comparison" data-kind={model.completedOn ? "completed" : "forecast"}>
     <title>{p(`${model.timeStatus}，相对计划截止日期`)}</title>
-    {dueX !== finishX && <line className="task-progress-chart-time-link" x1={dueX} x2={finishX} y1={y} y2={y}/>}
+    {links.filter(([from, to]) => from < to).map(([from, to]) =>
+      <line key={from} className="task-progress-chart-time-link" x1={from} x2={to} y1={y} y2={y}/>
+    )}
     <path className="task-progress-chart-plan-node" d={`M ${dueX} ${y-radius} L ${dueX+radius} ${y} L ${dueX} ${y+radius} L ${dueX-radius} ${y} Z`}/>
     <line className="task-progress-chart-finish-node" x1={finishX} x2={finishX} y1={y-fontSize*.55} y2={y+fontSize*.55}/>
     <foreignObject x={x-width/2} y={labelY-fontSize*.65} width={width} height={fontSize*1.5} overflow="visible">

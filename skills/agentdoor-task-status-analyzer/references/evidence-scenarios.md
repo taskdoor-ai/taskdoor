@@ -9,7 +9,7 @@
 - `criteria`：taskId、独立 version、items 的 id/text 和可选 confirmation。仅有文本的旧夹具 id/version 为 null，不猜生产 ID。
 - `comments`：id、taskId、authorMemberId、body、version、createdAt、replyToId；回复关系只解释语境，不表示正式确认。
 - `files`：id、taskId、name、version、text、readState、supersedesId。readState=unavailable 时 text=null，不用元数据推测正文。
-- `activities / coverage / inputVersions`：历史事实、读取范围及完整快照版本。transport 标记来源，不能作为判断业务结论的依据。
+- `activities / coverage / inputVersions`：历史事实、读取范围及完整快照版本。transport 标记来源，不能作为判断业务结论的依据。活动回放使用调用端核对的 `activityReplay.days[]` 绑定当日范围、标准和投入，再逐项引用截至该日的实际产出。
 
 真实读取层必须使用实际返回字段映射，不能替缺失的服务字段造值。当前输入与输出不含已取消的前置依赖字段或关系边，也不保留空兼容字段；业务材料和顺序来自正文。effortEstimate 只有总分钟时不能推出完成量；独立工作范围与投入明细按当前目标、标准和已知工作条件补齐，必要时补估或重估。创建基线只读取创建时真实保存记录，没有则保持缺失。旧本地字段只是兼容视图，不能与统一输入重复累计。
 
@@ -27,4 +27,4 @@
 
 保留0/25/50/75/100、未知、声称冲突、新增范围、不同投入权重和多轮补交；另覆盖旧版被新版替代、不可读附件、多方冲突、长讨论噪声、人工确认后缺口。预期数值只放评测断言；生成输入只提供业务事实。
 
-验收同时检查逐条标准ID与版本、全文证据引用、缺口、人工状态不变、整体工作量和分档比例、完整输入版本回显。不只判断是否生成了JSON或百分比。
+验收同时检查逐条标准ID与版本、全文证据引用、缺口、人工状态不变、标准 EWD 映射、整体加权四段与完成人天、覆盖状态及完整输入版本回显。不只判断是否生成了JSON。

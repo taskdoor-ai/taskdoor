@@ -2,7 +2,7 @@
 name: agentdoor-task-status-analyzer
 description: 当需要分析任务当前情况、下一步、完成度或燃起图，并在估算缺失或范围变化时补估或重估人工投入时使用。
 metadata:
-  version: "2026-11-10-v15"
+  version: "2026-11-20-v22"
 ---
 
 # 任务分析
@@ -21,11 +21,11 @@ metadata:
 
 业务依据以[当前 PRD 契约](../shared/current-prd-contract.md)和[证据与更新契约](../shared/evidence-and-updates.md)为准；输出按[字段契约](references/output-contract.md)组织。[旧产品规则快照](references/product-rules.md)及[旧共用规则](../shared/product-rules.md)仅用于追溯，不作为当前输入、输出或业务规则。
 
-输出协议：`agentdoor.task-status-analysis.v0.1`。规则版本：`TASK-ANALYSIS-2026-11-10-v15`。
+输出协议：`agentdoor.task-status-analysis.v0.1`。规则版本：`TASK-ANALYSIS-2026-11-20-v22`。逐条完成标准进度使用 0、25、50、75、100 五档；整体完成度根据 EWD 加权计算，原始比例与展示档位分开保留。
 
 ## 适用范围
 
-分析当前任务及与本次问题有关的子任务、讨论和交付。问题识别是本 Skill 内部环节，按[问题核对规则](references/problem-analysis.md)核对冲突、真实阻塞与正常等待，并直接组织到当前总结和下一步建议，不再调用独立诊断 Skill。需要计算进度时使用内部 [EWD 计算规则](../agentdoor-ewd-progress/references/output-contract.md)：当前估算有效则复用；估算缺失，或范围、实际工作条件变化使其失效时，先按 `estimate` 补估或重估，再按 `progress` 核对完成量，有真实历史时按 `trend` 解释变化。同一输入版本的有效结果直接引用，不重复计算。
+分析当前任务及与本次问题有关的子任务、讨论和交付。问题识别是本 Skill 内部环节，按[问题核对规则](references/problem-analysis.md)核对冲突、真实阻塞与正常等待，并直接组织到当前总结和下一步建议，不再调用独立诊断 Skill。需要计算进度时使用内部 [EWD 计算规则](../agentdoor-ewd-progress/references/output-contract.md)：当前估算有效则复用；估算缺失，或范围、实际工作条件变化使其失效时，先按 `estimate` 补估或重估，再按 `progress` 核对完成量，有已保存的历史时按 `trend` 解释变化，有完整活动证据时按日回放燃起图。同一输入版本的有效结果直接引用，不重复计算。
 
 创建 Skill 已生成并保存的初始投入是 AI 估算，不因创建确认而成为人工已确认估算。只有总量而缺少内部工作明细时，按当前目标、标准和已知工作条件补齐不重叠的明细；明细不会自动创建为子任务，也不要求先拆任务。估算是基于已知范围的投入预测，以三点区间和明确假设表达不确定性，不要求先有实际耗时或交付记录。常规估计所需的合理假设不等于补造事实；只有关键交付边界或工作性质无法辨认时保留待估，已知部分继续估算。
 
@@ -34,6 +34,14 @@ metadata:
 ## MCP 字段适配
 
 正式环境必须读取 [MCP 任务分析与完成标准](references/mcp-analysis.md)，按真实任务、标准、正文证据和版本组织分析；不能将本地字段直接发送到生产工具。当前没有分析回写工具时，仅返回分析结果，不宣称已保存。
+
+## 进度计算与前端结构化结果
+
+每条当前完成标准返回 `percent`（0、25、50、75、100 或 null），并以 `criterionId + criteriaVersion` 唯一定位。逐条评估先根据证据判断完成标准的达成程度，再落到四个进度档位。整体 AI 完成量按同一有效范围内各标准 EWD × percent/100 累计；整体 `completionPercent` 保留精度，`displayPercent` 用现有五档规则生成。未知项不补零，不能用已知子集伪装整体进度。
+
+结构化 `progress` 保留原有 `totalEwdMinutes`、`completedEwdMinutes`、`completionPercent`、`displayPercent` 与 `trend` 字段。逐条 `criterionAssessments[]` 保留 `percent`、依据和缺口。燃起图数据另放在 `progress.comparison`，用 workload 独立保留 AI 完成量历史，仅在有可量化人工确认时提供 confirmedHistory；曲线使用人时/人天换算后的 EWD 完成量，不能用四档展示值反算。
+
+人工验收、正式任务状态和 AI 进度评估独立保留。**严禁以人工确认（`confirmation`）或任务 `DONE` 状态代替 AI 客观内容证据**：若某条标准已被人工确认，但交付物正文未读取或缺少可核对的客观成果，AI 逐条 `percent` 必须保持 `null`（或仅按已读客观证据评估），绝不能因“已人工确认”直接把 AI 档位填为 `100%`；人工确认只独立体现在 `confirmedHistory`（绿线）与 `timing.completedOn`。蓝线使用当日 EWD × 原始 AI 档位。绿线展示整项任务经人工校正后的完成量，每项已确认标准取 100%，其余沿用有据 AI 档位，再按当日 EWD 加总。有可靠整任务确认时，绿线以确认当日的有效总量计满。撤销的标准回到该日可核实的 AI 档位。人工确认不覆盖 AI 档位或蓝线，两条线不相加。分析不得调用确认工具或声称已经持久化。父任务只汇总当日有效后代叶子标准。
 
 ## 输入要求
 
@@ -44,7 +52,7 @@ metadata:
 | 子任务及范围覆盖 | 父任务汇总 | 不把局部子任务说成整个任务 |
 | 当前有效诊断 | 排列下一步行动 | 需要时按诊断规则核对，不伪造服务结果 |
 | 创建时 AI 估算、当前估算及其来源、确认状态、范围与版本 | 复用投入或判断是否必要重估 | 范围与工作条件足够时补估，否则保留未知；不覆盖人工已确认估算 |
-| 估算明细、内容核对及历史快照 | 完成度和燃起图 | 缺明细时按当前范围补齐；无完成证据或历史时，对应完成量或趋势为 `null` |
+| 估算明细与标准映射、每条标准的五档百分比、范围版本及历史快照 | 整体任务 EWD 加权完成度、完成人天与燃起图 | EWD 或标准评估缺失时返回已知小计与覆盖情况，整体完成度为 `null`；没有可用历史时检查活动回放条件，仍无可核数据则省略图 |
 
 ## 目标与结果的判断尺度
 
@@ -61,10 +69,10 @@ metadata:
 
 1. **核对版本。** 优先读取 `analysisContext` 的统一字段；离线兼容字段不覆盖其中的标准 ID、独立版本或读取状态。完整回显包络 `inputVersions`，不能自行删减未引用的输入版本。 固定任务、标准、文件和确认的有效版本，区分正式字段、讨论报告、内容核对与历史结果。新发言不自动替代正式状态或确认。
 2. **说明当前情况。** 先写当前已有结果，再写未满足的完成标准、待核对事项和近期实质变化。按读过的内容给出具体判断，来源与版本单独绑定到结构化引用，不拼成正文链接或来源标记；不用“总体顺利”等空泛判断代替事实。
-3. **确定下一步。** 有当前决策冲突先核对双方要求；有确证执行阻塞先推动缺失交付或确认替代；否则补齐尚未满足的结果。给出最直接可执行的行动，有依据时注明处理人。
-4. **逐条核对标准。** 先核对本条完整范围内已实现的结果、剩余结果和关键未知，再决定分档；有实质子结果就认可部分贡献，0仅用于本条尚未形成任何结果。completedContent只放本条已实现的结果，活动或无关成果放当前情况。每条按当前完整原文核对，不把它缩成尚未完成的增量再评分。同一成果可以分别支撑多条标准的已达成内容；EWD 工作量只计一次，不意味着逐条标准必须排他分配成果。按上文判断尺度及 `criteria.items[].id/text` 与独立 `criteria.version` 返回 `criterionAssessments`，包含 0/25/50/75/100 或 null 的 AI 评估、依据和剩余缺口；人工确认原样保留且不由 AI 推导。
-5. **核对估算并计算进度。** 先判断当前范围的估算是否有效，必要时补估或重估并通过 `progress.estimate` 返回完整 EWD 估算提案；人工已确认估算不得被本轮模型结果自动替换。仅文件新增或进度变化不代表需要重估，换人或日期变化本身也不重估。再使用同一当前输入版本和同一组 EWD 明细核对总量、已完成量、待确认量和完成度。已有有效结果原样引用；本次估算或计算标明来源，不能伪造调用或保存记录。
-6. **解释燃起图。** 先读取[正式项目燃起图接入契约](references/production-progress-contract.md)，区分创建基线、历史完成量、计划量、未来预测、用户确认完成日期与计划差值。没有已保存工作量历史或正式起点时，`progress.comparison=null`，仍返回有据的当前进度；本轮分析观察与文件、讨论的时间不能充当历史或正式起点。创建基线只读取创建时保存的日期与估算，不用本轮估算回填。分别说明新增完成、范围增减和重估；只有一个时点或没有历史时，不推断收敛趋势。未来预测缺有据的执行与复核安排时保持未知；AI 判断 100% 不产生预测或人工确认完成日期。
+3. **确定下一步。** 有当前决策冲突先核对双方要求；有确证执行阻塞先推动缺失交付或确认替代；否则补齐尚未满足的结果。给出最直接可执行的行动，按优先级排序，每条保持精炼一句、避免大段堆砌，有依据时注明处理人。
+4. **逐条核对标准。** 先核对本条完整范围内已实现的结果、剩余结果和关键未知，再决定 percent；有实质子结果就认可部分贡献，0仅用于本条尚未形成任何结果。**严格区分 `0` 与 `null`**：当讨论或活动已明确任务处于早期、某条标准对应的阶段（如联调、审核、发布、验收）尚未启动时，判 `0` 而非笼统全判 `null`；只有该条成果可能存在于未读取的文件/附件中、导致无法判断达成程度时才判 `null`。completedContent只放本条已实现的结果，活动或无关成果放当前情况。每条按当前完整原文核对，不把它缩成尚未完成的增量。同一成果可以支撑多条标准；按 `criteria.items[].id/text` 与独立 `criteria.version` 返回 `criterionAssessments`，包含 percent=0/25/50/75/100 或 null、依据和剩余缺口；人工确认原样保留且不由 AI 推导。
+5. **核对估算并计算进度。** 先判断当前范围的估算是否有效，必要时补估或重估并通过 `progress.estimate` 返回完整 EWD 估算提案；**只要当前目标与完成标准清晰，即使缺少初始 EWD、尚无交付物或部分附件正文未读，也必须先输出 `progress.estimate` 补估提案（含逐项工作明细），不得因缺附件或进展早期而放弃补估**；人工已确认估算不得被本轮模型结果自动替换。仅文件新增或进度变化不代表需要重估，换人或日期变化本身也不重估。再使用同一当前输入版本和同一组标准 EWD 明细按百分比加权，未知不补零。已有有效结果原样引用；本次估算或计算标明来源，不能伪造调用或保存记录。
+6. **解释燃起图。** 读取[正式项目燃起图接入契约](references/production-progress-contract.md)。横轴从真实创建日开始。有创建估工时，`creation` 提供灰色总量和蓝色完成量 0 的展示起点。蓝色 `workload` 只用当日有据 AI 档位及工时，以核实的历史或活动回放形成一条蓝线；**当输入已提供有效的已保存 AI 历史（`savedProgressHistory`）时，必须按时间升序完整保留全部有效历史点，不得擅自删减首尾点或只保留子集**。保留创建零点到首个可量化观察的蓝色虚线。有可核实的有效人工确认时，`confirmedHistory` 提供绿色人工校正线。所有确认撤销时只保留有据的当日 AI 回落点。不可量化日期省略，未知区间留断，不用最新权重倒填。只有创建估工或确认历史时，允许 `workload=[]`。三者均无时，`comparison=null`。当前 AI 评估保留在 `aiAssessment`，只用最近的可比蓝线观察预测。无截止时 `dueOn=null`，省略截止线和日期差，有据预测照常。回放只供分析和展示。
 7. **返回可继续处理的分析。** 三部分分别给出结果与未知项。一个部分不可用不阻止返回其他已知事实；整体有必要缺口时返回 `partial`。这些输出字段不决定界面是否展示分析入口或新增区块。
 
 ## 输出要求
@@ -73,17 +81,20 @@ metadata:
 - `currentSituation`：一句摘要、已核对结果、未满足结果、待核对项、近期变化及证据。
 - `nextActions`：具体行动、建议处理人、对应诊断类型及原因。补齐任务交付默认由当前有效负责人推进，`actorId` 使用输入任务的负责人 ID；有明确职责或讨论分工依据时可建议对应协作者。不能仅因未点名每项工作而把已知负责人留空。确实无负责人或无权判断的特殊行动，才使用 `null` 并说明待明确的分工。
 - 人工确认是用户的独立决定，不能要求把尚未完成的标准提前确认。没有人工确认不等于缺少交付；先补齐和核对具体成果，已核对完成的标准可提示用户选择是否确认，不把确认写回当作本地分析行动。
-- `progress`：当前有效性、EWD 结果来源或本次计算说明、版本、原始数值、`displayPercent` 分档百分比和趋势；本次补估或重估时，`estimate` 返回 EWD 的完整估算结构，供应用校验后保存为 AI 估算；复用有效估算时为 null。不能使用本轮新估算的数字却省略估算提案。
-- `criteriaVersion / criterionAssessments`：标准的独立版本、逐条 AI 分档百分比、依据、已达成内容和剩余缺口；不把确认条数当作整体工作量比例。
+- `progress`：当前有效性、EWD 结果来源或本次计算说明、版本、整体完成百分比、展示档位与趋势；本次补估或重估时，`estimate` 返回 EWD 的完整估算结构，供应用校验后保存为 AI 估算；复用有效估算时为 null。不能使用本轮新估算的数字却省略估算提案。
+- `criteriaVersion / criterionAssessments`：标准的独立版本、逐条 AI `percent`（0、25、50、75、100 或 null）、对应依据、已达成内容和剩余缺口；不把确认条数当作整体工作量比例。
 - `formalStatus` 原样保留；`formalStatusUnchanged=true`、`writeReceipt=null`。
 
-具体字段见[输出契约](references/output-contract.md)。不得用时间流逝、子任务数量、上传次数或讨论活跃度另算百分比；不得把旧版 100% 填入当前进度。文件内容完成度不等于正式验收，状态“已完成”也不自动证明验收通过。
+具体字段见[输出契约](references/output-contract.md)。不得用时间流逝、子任务数量、上传次数或讨论活跃度另算进度；不得把旧版档位填入当前结果。文件内容完成度不等于正式验收，状态“已完成”也不自动证明验收通过。
 
-## 更新与失效
+## 燃起图的计算时机
 
-任务创建、目标或标准、文件、讨论、人工确认、子任务等保存成功事件，以及用户主动重新分析，由应用调用同一个 Skill；事件清单以当前 PRD 模块 12 为准。应用合并连续变化，只提交受影响任务与必要祖先的最新输入，并在保存结果前重新核对权限和版本。迟到的旧结果不得覆盖新版本、人工确认或已确认估算。Skill 只按本次输入分析，不实现定时器、事件订阅或后台调度；打开页面、标准仅重排、AI 结果自身更新不制造分析循环。
+1. **触发分析。** 用户点「重新分析」发起全量分析。任务创建后安排首次分析，之后目标、完成标准、有效估工、交付、反馈、人工确认或任务范围发生相关变化时，应用合并连续事件并刷新受影响任务及必要祖先。自动刷新依输入变化选择全量、增量或跳过。资料版本相同且结果仍有效时可复用，不重复调用模型。页面读取、标准仅重排和分析结果自身更新不会触发新分析。
+2. **评估与计算。** AI 使用当时可访问的证据判断逐条标准档位。程序用对应标准和估工版本分别计算 AI 完成量和人工校正的整项任务完成量。校正时确认项按 100% 计，其余项沿用有据 AI 档位。活动可回放时按团队自然日生成可量化点，不按活动数量推算工时。
+3. **校验和保存。** 应用在保存前复核权限、输入与范围版本。迟到结果不得覆盖新版本、人工确认或有效估工。原 AI 判断、人工确认和活动回放独立保留，图上独立显示一套 AI 完成量历史和有据的人工确认历史。同一轮评估缺少数据时保留未知，失败时保留仍有权读取的旧结果并标待更新。
+4. **读取与展示。** 页面读取已保存的数据，程序从最近可比 AI 点计算预计完成日，再用任务截止日期计算提前或延期。只读重算不会新增评估点或写回任务。创建零点以及连接首笔评估的蓝色虚线只用于展示。无可量化记录的日期无节点，无截止时省略截止线和日期差。当前重估形成新版本，不改写创建基线或过去的观察点。
 
-目标、标准、交付、反馈或确认变化时复核受影响部分。引用的诊断、估算与进度分别核对版本；来源失效时标记过期或未知，不拼接成一份“当前”结论。失败保留仍有权阅读的旧结果并标待更新，首次失败保持未知。当前估算更新形成新版本，不修改创建基线或任何过去观察点。
+字段、回放及预测条件详见[燃起图接入契约](references/production-progress-contract.md)。
 
 ## 丰富证据与本地评测
 
@@ -99,25 +110,11 @@ metadata:
 
 ## 当前必填结构检查
 
-新分析必须返回 result.criteriaVersion、result.criterionAssessments（覆盖全部当前可读标准），以及 progress.displayPercent、totalEwdMinutes、completedEwdMinutes、comparison。未知保留 null 或空数组并说明，不能省略字段。`progress.estimate` 本次补估或重估时返回完整提案，形状遵循 EWD 输出契约；未补估时为 null。`knownCompletedEwdMinutes` 是同一 EWD 明细中已核实完成量的小计：范围明细有效但没有已核实完成项时为 0；这不表示整个任务完成量为 0。未知项的工作量计入 `unconfirmedEwdMinutes`，总已完成量及比例仍为 null；连当前范围或明细都无法确定时，相应小计为 null。每条评估都返回 criterionId、text、criteriaVersion、state、percent、completedContent、remainingContent、pendingChecks、reason、evidenceRefs。旧示例未包含这些字段仅供历史阅读，不能作为当前生成模板。规则版本使用 TASK-ANALYSIS-2026-11-10-v15。
+新分析必须返回 result.criteriaVersion、result.criterionAssessments 及 progress.totalEwdMinutes、completedEwdMinutes、completionPercent、displayPercent、comparison。未知保留 null 或空数组并说明，不能省略字段。`progress.estimate` 本次补估或重估时返回完整提案，形状遵循 EWD 输出契约；未补估时为 null。逐条评估按原字段契约返回 criterionId、text、criteriaVersion、state、percent、completedContent、remainingContent、pendingChecks、reason、evidenceRefs。规则版本使用 TASK-ANALYSIS-2026-11-20-v22。
 
 ### 燃起图必须使用的字段形状
 
-`progress.comparison` 为 null 或以下精确结构（分钟数与日期均来自业务记录；缺失的可选项省略）。不得换用 dueDate/predictedCompletionDate 或将 workload 改成汇总对象。日期差由前端程序计算。已读取创建时日期和估算时返回 `creation`；日期或初始估算任一缺失时为 null，不得因当前估算或截止日期变化漏掉创建基线。
-
-```json
-{
-  "asOf": "YYYY-MM-DD",
-  "explanation": "历史与预测的证据依据",
-  "workload": [{"at":"YYYY-MM-DD","scopeMinutes":240,"completedMinutes":120,"scopeVersion":"scope-1"}],
-  "creation": {"at":"YYYY-MM-DD","scopeMinutes":240},
-  "expected": {"scopeVersion":"scope-1","points":[{"at":"YYYY-MM-DD","completedMinutes":120}]},
-  "forecastTrend": {"asOf":"YYYY-MM-DD","scopeVersion":"scope-1","startMinutes":120,"points":[{"at":"YYYY-MM-DD","completedMinutes":240,"note":"已落实的交付与复核安排"}]},
-  "timing": {"startOn":"YYYY-MM-DD","dueOn":"YYYY-MM-DD","forecastOn":"YYYY-MM-DD","scopeVersion":"scope-1","basis":"预测依据"}
-}
-```
-
-示例数字只说明类型，不是默认值。workload 必须保留所有已读取的真实历史点。expected 是已保存计划曲线，不能用预测替代。forecastTrend 是未来预测曲线。没有人工确认日期时省略 timing.completedOn；不能返回 AI 推导的完成日。没有已保存计划时 expected.points=[]，scopeVersion 使用当前范围版本；没有可靠预测安排时省略 forecastTrend 并设 forecastOn=null。不要把未确认当作零工作量。
+按[燃起图结构与字段示例](references/production-progress-contract.md#分析输出)返回。`asOf` 优先取最后一个可量化 AI 日，无 AI 点时取最新校正日或 `creation.at`。`timing.startOn` 取任务创建日。创建零点由图表按 `creation` 生成，模型不额外输出为观察。活动回放逐点绑定 `scopeVersion`、`criteriaVersion`、`effortVersion`、AI 档位和当日证据。人工校正后的任务完成量独立写入 `confirmedHistory`，不参与 AI 时间和工时预测。台账的零值不参与 AI 进度或预测。预计完成日和比较差值由程序计算。
 
 ### 历史覆盖与已读文件
 

@@ -39,6 +39,30 @@
     "zh": "AI 预测",
     "en": "AI forecast"
   },
+  "aiAssessment": {
+    "zh": "AI 评估",
+    "en": "AI assessment"
+  },
+  "aiAssessedWork": {
+    "zh": "AI 评估完成量",
+    "en": "AI assessed completed work"
+  },
+  "recordedProgressLine": {
+    "zh": "蓝线是已记录的完成量。",
+    "en": "The blue line shows recorded completed work."
+  },
+  "currentAiAssessmentPoint": {
+    "zh": "紫色圆点是本次 AI 评估。",
+    "en": "The purple dot shows the current AI assessment."
+  },
+  "aiAssessmentChart": {
+    "zh": "燃起图：总工作量与当前 AI 评估",
+    "en": "Burn-up chart: total work and current AI assessment"
+  },
+  "noHistoricalAiAssessment": {
+    "zh": "暂无可绘制的历史 AI 评估。",
+    "en": "No historical AI assessments are available to plot."
+  },
   "noProgressEvidenceAvailable10": {
     "zh": "；尚无可用进度依据",
     "en": "; No progress evidence available"
