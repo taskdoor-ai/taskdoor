@@ -1,5 +1,9 @@
 # PRD 来源映射
 
+## PRD-0454 简化 AI 职责分析采集范围并移除完成后常驻提示（2026-12-10）
+
+用户明确要求聚焦解决个人职责更新本身，简化规则：不再拉取文件正文与非文本附件，只按最近更新时间倒序看近期任务、本人讨论与文件名；分析完成后不再展示常驻提示行，开启自动更新则直接更新，主动触发则直接执行更新或呈现建议。规则归[AI 职责分析](modules/19-my-responsibility.md#ai-职责分析)，本地规则实现位于[职责分析快照](../../src/features/members/lib/responsibility-snapshot-budget.ts)与[定向单测](../../server/responsibilitySnapshotBudget.test.ts)。
+
 ## PRD-0427 状态优先排序（2026-11-24）
 
 任务平铺和层级使用[共享状态顺序](../../src/features/tasks/lib/task-list-sort.ts)，保留当前 main 的标签筛选、置顶分区和真实父子关系。对应[平铺投影](../../src/features/tasks/lib/task-list-projection.ts)、[层级投影](../../src/features/tasks/lib/task-list-hierarchy.ts)与[排序回归](../../server/taskListStatusOrder.test.ts)。

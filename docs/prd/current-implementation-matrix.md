@@ -1,5 +1,9 @@
 # 当前实现矩阵
 
+## PRD-0454 简化 AI 职责分析采集范围并移除完成后常驻提示（2026-12-10）
+
+已在 PM Demo 落地[responsibility-snapshot-budget.ts](../../src/features/members/lib/responsibility-snapshot-budget.ts)与[responsibilitySnapshotBudget.test.ts](../../server/responsibilitySnapshotBudget.test.ts)：彻底不拉取文件正文与历史版本（仅保留文件名列表），过滤已取消/已归档及超过 90 天的旧任务，按最近更新时间倒序取任务，讨论按上次更新后增量 > 负责人 > 本人发言/@我 > 时间倒序纳入；同时明确分析完成后不展示「部分材料暂不可读」等常驻状态提示行。正式项目 `nocoly/taskdoor`（`ResponsibilitySnapshotReader.java`、`ResponsibilityAnalysisCoordinator.java`、`ResponsibilityAiSuggestions.tsx`）同步交付。
+
 ## PRD-0427 状态优先排序（2026-11-24）
 
 任务平铺和层级使用[共享状态顺序](../../src/features/tasks/lib/task-list-sort.ts)，保留当前 main 的标签筛选、置顶分区和真实父子关系。对应[平铺投影](../../src/features/tasks/lib/task-list-projection.ts)、[层级投影](../../src/features/tasks/lib/task-list-hierarchy.ts)与[排序回归](../../server/taskListStatusOrder.test.ts)。
