@@ -83,7 +83,7 @@ html:has(.workspace-navigation[data-resizing="true"]) * { cursor: col-resize !im
   .workspace-navigation { position: fixed; z-index: 45; inset: 0 auto 0 0; width: min(280px, calc(100vw - 44px)); height: 100dvh; border-right: 1px solid var(--ad-border); box-shadow: var(--ad-shadow-float); visibility: hidden; transform: translateX(-100%); }
   .workspace-navigation[data-open="true"] { visibility: visible; transform: translateX(0); }
   .workspace-navigation-menu-trigger { position: fixed; z-index: 40; top: 8px; left: 10px; display: inline-flex; width: 44px; height: 44px; align-items: center; justify-content: center; border: 0; border-radius: var(--ad-radius-control); background: var(--ad-surface); color: var(--ad-ink-secondary); cursor: pointer; }
-  .task-workspace-shell:has(.task-workspace[data-list-open="true"]:not([hidden])) > .workspace-navigation-menu-trigger { top: 14px; }
+  .task-workspace-shell:has(.task-workspace[data-list-open="true"]:not([hidden])) > .workspace-navigation-menu-trigger { top: 6px; }
   .workspace-navigation-close { display: inline-flex; width: 44px; height: 44px; flex: 0 0 auto; align-items: center; justify-content: center; border: 0; border-radius: var(--ad-radius-control); background: transparent; color: var(--ad-ink-tertiary); cursor: pointer; }
   .workspace-navigation-menu-trigger:hover, .workspace-navigation-close:hover { background: var(--ad-surface-subtle); color: var(--ad-ink); }
   .workspace-navigation-menu-trigger:focus-visible, .workspace-navigation-close:focus-visible { outline: 2px solid var(--ad-focus); outline-offset: 2px; }
