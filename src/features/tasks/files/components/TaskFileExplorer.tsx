@@ -7,7 +7,7 @@ import { useI18n } from "@/shared/i18n/I18nProvider";
 import { formatDisplayDateTime, formatLegacyDateLabel } from "@/shared/lib/date-time";
 import { useDetailCopy } from "@/shared/i18n/detail-messages";
 import { useMockText } from "@/ai/mock/i18n/MockDataProvider";
-import { ArrowLeft, ChevronRight, Download, Eye, EyeOff, FolderOpen, FolderPlus, GripVertical, SquareDashedMousePointer, History, MessageCircle, MoreHorizontal, MoveRight, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Save, Search, Bookmark, Upload, X } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Download, Eye, EyeOff, FolderOpen, FolderPlus, GripVertical, SquareDashedMousePointer, History, MessageCircle, MoreHorizontal, MoveRight, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Save, Search, Bookmark, Upload, X } from "lucide-react";
 import { useFileFavorite } from "@/features/tasks/files/lib/useFileFavorite";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -34,11 +34,11 @@ import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFoo
 import { TaskFileHistory } from "@/features/tasks/files/components/TaskFileHistory";
 import { type TaskFileAction, TaskFileTree } from "@/features/tasks/files/components/TaskFileTree";
 import { placeTaskFileUploads, prepareTaskFileUpload, validateTaskFileUploadSizes, TASK_FILE_UPLOAD_MAX_LABEL } from "@/features/tasks/files/lib/task-file-upload";
-import { TaskFileViewer, usesTaskImageViewer, usesTaskMediaViewer, type TaskFileTextSelection } from "@/features/tasks/files/components/TaskFileViewer";
+import { TaskFileViewer, downloadTaskFile, usesTaskImageViewer, usesTaskMediaViewer, type TaskFileTextSelection } from "@/features/tasks/files/components/TaskFileViewer";
 import { TaskFileDownload } from "@/features/tasks/files/components/TaskFileDownload";
 import FullscreenButton from "@/features/tasks/files/components/FullscreenButton";
 import { DISCUSSION_UPLOAD_MAX_FILES } from "@/features/tasks/files/lib/discussion-uploads";
-import { canAnnotateTaskFile, canEditTaskFile, getTaskFileVersionLabel, TASK_FILE_UPLOAD_ACCEPT, TASK_FILE_UPLOAD_EXTENSIONS_LABEL, validateTaskFileUploads } from "@/features/tasks/files/lib/task-file-capabilities";
+import { canAnnotateTaskFile, canEditTaskFile, canViewTaskFileHistory, getTaskFileVersionLabel, TASK_FILE_UPLOAD_ACCEPT, TASK_FILE_UPLOAD_EXTENSIONS_LABEL, validateTaskFileUploads } from "@/features/tasks/files/lib/task-file-capabilities";
 import { type DiscussionDraft, type FileDiscussionThread } from "@/features/tasks/lib/task-collaboration";
 import { useTaskFileAnnotations, type FileAnnotationExitController } from "@/features/tasks/files/lib/useTaskFileAnnotations";
 import { buildFileAnnotationContext, createTaskFileAnnotation, deleteTaskFileAnnotation, getTaskFileSelectionAnchor, updateTaskFileAnnotationBody, type TaskFileAnnotation } from "@/features/tasks/files/lib/task-file-annotations";
@@ -130,6 +130,8 @@ export function TaskFileExplorer({ files: initialFiles, discussionFiles, focused
   const [mobilePreview, setMobilePreview] = useState(focusedFileAvailable);
   const [undo, setUndo] = useState<{ files: TaskFileNode[]; message: string } | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const historyAnchor = useRef<HTMLElement | null>(null);
+  const [previewOrder, setPreviewOrder] = useState<string[]>([]);
   const [browserDirectoryId, setBrowserDirectoryId] = useState<string | null>(() => preserveFocusedDirectory ? null : loaded.files.find(node => node.id === focusedFileId && node.kind === "file")?.parentId ?? null);
   const [previewOpen, setPreviewOpen] = useState(focusedFileAvailable);
   const [confirmPreviewClose, setConfirmPreviewClose] = useState(false);
@@ -249,8 +251,9 @@ export function TaskFileExplorer({ files: initialFiles, discussionFiles, focused
   const currentDraft = selected ? drafts[selected.id] : undefined;
   const dirty = Boolean(currentDraft && JSON.stringify(currentDraft.content) !== JSON.stringify(currentContent));
   const revisions = selected ? records[selected.id]?.revisions ?? [] : [];
-  const supportsVersioning = Boolean(selected && !selected.attachmentOnly && canEditTaskFile(selected));
-  const editable = Boolean(selected && !isTransientPreview && !viewingHistoricalVersion && supportsVersioning);
+  const supportsVersioning = Boolean(selected && canViewTaskFileHistory(selected));
+  const editable = Boolean(selected && !isTransientPreview && !viewingHistoricalVersion && !selected.attachmentOnly && canEditTaskFile(selected));
+  const canEditFiles = !deletionAccess || !currentUserId || deletionAccess.activeMemberIds.includes(currentUserId);
   const viewerVersionLabel = viewerFile && !isTransientPreview ? getTaskFileVersionLabel(viewerFile) : "";
   const isEditing = Boolean(editable && selected && editingFileId === selected.id && currentContent && !loadError);
   const lastUpdate = viewerFile ? getTaskFileLastUpdate(viewerFile, loadError ? [] : revisions) : null;
@@ -300,6 +303,7 @@ export function TaskFileExplorer({ files: initialFiles, discussionFiles, focused
     }
     setError(loaded.error);
     setReferenceVersion(focusedVersion);
+    setPreviewOrder([]);
     previewTrigger.current = focusedContext.current.trigger;
     setPreviewOpen(true);
     if (!focusedContext.current.preserveDirectory) setBrowserDirectoryId(files.find(node => node.id === focusedFileId)?.parentId ?? null);
@@ -428,6 +432,18 @@ export function TaskFileExplorer({ files: initialFiles, discussionFiles, focused
     setExpandedIds(current => new Set([...current, ...visibleFiles.filter(node => node.kind === "folder").map(node => node.id)]));
   }, [query, visibleFiles]);
   const openAction = (action: TaskFileAction) => {
+    if (action.type === "history") {
+      const file = files.find(item => item.id === action.nodeId);
+      if (!file || !canViewTaskFileHistory(file)) return;
+      historyAnchor.current = action.anchor;
+      setPreviewOrder([]);
+      setSelectedId(file.id);
+      setReferenceVersion(undefined);
+      setAnnotationSource(null);
+      setSelection(null);
+      setShowHistory(true);
+      return;
+    }
     if (action.type === "delete" && !canDelete(action.nodeId)) {
       setError(text("没有删除权限，仅原始创建／上传者或当前任务负责人可删除。", "Only the original creator/uploader or current task assignee can delete this item."));
       return;
@@ -484,6 +500,30 @@ export function TaskFileExplorer({ files: initialFiles, discussionFiles, focused
   const viewLatestVersion = () => {
     setReferenceVersion(undefined); setAnnotationSource(null); setActiveThreadId(null); setAnnotationMode(false); setSelection(null); setError(loaded.error);
   };
+  const availableOrder = useMemo(
+    () => previewOrder.filter(id => previewFiles.some(node => node.id === id && node.kind === "file" && !node.archived)),
+    [previewOrder, previewFiles],
+  );
+  const previewIndex = selected ? availableOrder.indexOf(selected.id) : -1;
+  const canNavigate = browserMode && !isEditing && !isTransientPreview && availableOrder.length > 1 && previewIndex >= 0;
+  const switchPreview = (delta: -1 | 1) => {
+    const nextId = availableOrder[previewIndex + delta];
+    if (!nextId || isEditing) return;
+    selectNode(nextId);
+  };
+  const linkedVersion = Boolean(!annotationSource && selected?.kind === "file" && referenceVersion != null && referenceVersion !== (selected.version ?? 1));
+  const newerVersionAvailable = Boolean(linkedVersion && supportsVersioning && viewerFile);
+  const downloadHistoryVersion = async (targetVersion: number) => {
+    if (!selected) return;
+    try {
+      const target = targetVersion === (selected.version ?? 1) ? selected : getTaskFileVersion(selected, targetVersion, records[selected.id]);
+      if (!target) throw new Error(text(`v${targetVersion} 的原件不可用。`, `Version v${targetVersion} is unavailable.`));
+      await downloadTaskFile(target);
+      setError("");
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : text("文件下载失败，请重试。", "Could not download the file. Please retry."));
+    }
+  };
   const viewerAnnotations = annotationsVisible ? currentAnnotations : [];
   const viewerDraftAnchor = viewerFile && annotationDraft?.file.id === viewerFile.id && annotationDraft.file.version === viewerFile.version ? annotationDraft.anchor : null;
   const imageViewerOwnsFullscreen = viewerFile && usesTaskImageViewer(viewerFile, { annotationMode: annotationMode && !isEditing, annotations: viewerAnnotations, draftAnchor: viewerDraftAnchor });
@@ -493,10 +533,18 @@ export function TaskFileExplorer({ files: initialFiles, discussionFiles, focused
           {sidebarToggle}
           {!browserMode && <button aria-label={ui("返回文件结构")} className="task-file-explorer-mobile-back" onClick={() => { setMobilePreview(false); setSelection(null); }} type="button"><ArrowLeft size={16} /></button>}
           <div className="task-file-toolbar-context">
-            {browserMode ? <DialogTitle className="task-file-preview-title" title={selected ? mock.text(selected.name) : undefined}>{selected ? mock.text(selected.name) : ui("文件预览")}</DialogTitle> : <nav aria-label={d('fileLocation')} className="task-file-editor-path">{path.map((node, index) => <React.Fragment key={node.id}>{index > 0 && <ChevronRight aria-hidden="true" size={12} />}<span aria-current={index === path.length - 1 ? "page" : undefined} title={mock.text(node.name)}>{mock.text(node.name)}</span></React.Fragment>)}</nav>}
+            {browserMode ? <DialogTitle className="task-file-preview-title" title={selected ? mock.text(selected.name) : undefined}>
+              <span className="truncate">{selected ? mock.text(selected.name) : ui("文件预览")}</span>
+              {referenceVersion != null && !annotationSource && supportsVersioning && <span className="shrink-0"> · v{referenceVersion}</span>}
+            </DialogTitle> : <nav aria-label={d('fileLocation')} className="task-file-editor-path">{path.map((node, index) => <React.Fragment key={node.id}>{index > 0 && <ChevronRight aria-hidden="true" size={12} />}<span aria-current={index === path.length - 1 ? "page" : undefined} title={mock.text(node.name)}>{mock.text(node.name)}</span></React.Fragment>)}</nav>}
+            {newerVersionAvailable && <Button className="task-file-newer-version" variant="link" size="xs" onClick={viewLatestVersion}>{text("查看最新版本", "View latest version")}</Button>}
           </div>
           <div className="task-file-editor-actions">
             <div className="task-file-editor-controls">
+            {canNavigate && <>
+              <Button aria-label={text("上一个", "Previous file")} title={text("上一个", "Previous file")} aria-keyshortcuts="ArrowLeft" aria-disabled={previewIndex === 0} className="task-file-action-button aria-disabled:opacity-40" onClick={() => switchPreview(-1)} size="icon-sm" variant="ghost"><ChevronLeft aria-hidden="true" /></Button>
+              <Button aria-label={text("下一个", "Next file")} title={text("下一个", "Next file")} aria-keyshortcuts="ArrowRight" aria-disabled={previewIndex === availableOrder.length - 1} className="task-file-action-button aria-disabled:opacity-40" onClick={() => switchPreview(1)} size="icon-sm" variant="ghost"><ChevronRight aria-hidden="true" /></Button>
+            </>}
             {selected?.kind === "file" && <>
               {viewerFile && !isEditing && !loadError && !imageViewerOwnsFullscreen && !usesTaskMediaViewer(viewerFile) && <FullscreenButton kind={getPreviewKind(viewerFile.name, viewerFile.mimeType)} onSelection={setSelection} target={viewerRef} />}
               {isEditing && <span aria-live="polite" className="task-file-save-state">{dirty ? ui("未保存") : ui("编辑中")}</span>}
@@ -537,7 +585,7 @@ export function TaskFileExplorer({ files: initialFiles, discussionFiles, focused
         {uploading && <div className="flex shrink-0 items-center gap-3 p-4" role="status"><Spinner aria-hidden="true" className="motion-reduce:animate-none" /><span className="flex min-w-0 flex-1 flex-col gap-1"><strong className="text-sm font-medium">{ui("正在上传 {0}/{1} 个文件", {0: uploadProgress.completed, 1: uploadProgress.total})}</strong><small className="truncate text-muted-foreground">{uploadProgress.location}</small></span><Progress aria-label={ui("上传进度")} className="w-20" max={uploadProgress.total} value={uploadProgress.completed} /></div>}
         {(error || loadError || annotationMaterial.error) && <p className="task-file-save-error" role="alert">{error || loadError || annotationMaterial.error}</p>}
         {annotationSource && annotationSource.version !== (selected?.version ?? 1) && <div className="task-file-reference-version" role="status">{supportsVersioning ? text(`正在查看标注对应的 v${annotationSource.version}，最新版本为 v${selected?.version ?? 1}。`, `Viewing the annotated v${annotationSource.version}; the latest version is v${selected?.version ?? 1}.`) : text("正在查看标注对应的原文件内容。", "Viewing the original file content used by this annotation.")}<Button onClick={viewLatestVersion} size="xs" variant="ghost">{supportsVersioning ? text("查看最新版本", "View latest") : text("查看当前文件", "View current file")}</Button></div>}
-        {!annotationSource && selected?.kind === "file" && referenceVersion != null && referenceVersion !== (selected.version ?? 1) && <div className="task-file-reference-version" role="status">{supportsVersioning ? viewerFile ? text(`正在查看附件引用的 v${referenceVersion}（只读），最新版本为 v${selected.version ?? 1}。`, `Viewing the attached v${referenceVersion} (read-only); the latest version is v${selected.version ?? 1}.`) : text(`附件引用的 v${referenceVersion} 暂不可用，最新版本为 v${selected.version ?? 1}。`, `The attached v${referenceVersion} is unavailable; the latest version is v${selected.version ?? 1}.`) : viewerFile ? text("正在查看附件引用的原文件内容。", "Viewing the original file content referenced by this attachment.") : text("附件引用的原文件内容暂不可用。", "The original file content referenced by this attachment is unavailable.")}<Button onClick={viewLatestVersion} size="xs" variant="ghost">{supportsVersioning ? text("查看最新版本", "View latest") : text("查看当前文件", "View current file")}</Button></div>}
+        {linkedVersion && !newerVersionAvailable && <div className="task-file-reference-version" role="status">{supportsVersioning ? text(`v${referenceVersion} 暂不可用。`, `Version v${referenceVersion} is unavailable.`) : viewerFile ? text("正在查看附件引用的原文件内容。", "Viewing the original file content referenced by this attachment.") : text("附件引用的原文件内容暂不可用。", "The original file content referenced by this attachment is unavailable.")}<Button onClick={viewLatestVersion} size="xs" variant="ghost">{supportsVersioning ? text("查看最新版本", "View latest") : text("查看当前文件", "View current file")}</Button></div>}
         {selected?.kind === "file" && viewerFile ? <div className="task-file-editor-body">
           <div className="task-file-explorer-viewer task-file-preview-stage" data-preview-kind={getPreviewKind(viewerFile.name, viewerFile.mimeType)} onScroll={() => setSelection(null)} ref={viewerRef}><TaskFileViewer active={!browserMode || previewOpen} activeThreadId={activeThreadId} annotationFocusSequence={annotationFocusSequence} annotations={viewerAnnotations} annotationMode={annotationMode && !isEditing} draft={isEditing ? currentDraft?.content ?? currentContent : getTaskFileContent(viewerFile)} draftAnchor={viewerDraftAnchor} file={viewerFile} key={`${viewerFile.id}:${viewerFile.version}:${annotationSource ? "snapshot" : "current"}`} onChange={isEditing ? changeContent : undefined} onSelection={quote => { if (quote && getTaskFileSelectionAnchor(quote).kind === "region") beginAnnotation(quote); else setSelection(quote); }} onThreadSelect={locateThread} threads={previewThreads} /></div>
 
@@ -586,8 +634,8 @@ export function TaskFileExplorer({ files: initialFiles, discussionFiles, focused
     }} />
     {ownAnnotations.length > 0 && <TaskFileAnnotationBasket open={basketOpen} onOpenChange={setBasketOpen} handle={basketPopoverHandle} triggerId={basketTriggerId} compact onClose={() => setBasketOpen(false)} annotations={ownAnnotations} actorId={actorId} onPendingEditChange={setPendingAnnotationEdit} onEdit={(id, body) => review.commit(current => updateTaskFileAnnotationBody(current, id, actorId, body))} onRemove={id => { try { review.commit(current => deleteTaskFileAnnotation(current, id, actorId)); if (ownAnnotations.length === 1) setBasketOpen(false); setError(""); } catch (failure) { setError(failure instanceof Error ? failure.message : text("删除标注失败，请重试。", "Could not delete the annotation. Please retry.")); } }} onLocate={locateAnnotation} />}
     {aiRequest && <AiConnectionDialog request={aiRequest} returnFocus={aiTrigger.current} onClose={() => setAiRequest(null)} onTransferResult={result => { if (result.status === "open-attempted") setDeliveredSignature(aiRequestSignature.current); }} />}
-    {selected?.kind === "file" && supportsVersioning && <Dialog onOpenChange={open => { setShowHistory(open); if (!open) setSelection(null); }} open={showHistory}><DialogContent className="task-file-revisions-dialog gap-0 p-0" showCloseButton={false}><DialogTitle className="sr-only">{ui("版本记录")}</DialogTitle><TaskFileHistory filePath={path.map(node => mock.text(node.name)).join(" / ")} key={selected.id} onClose={() => setShowHistory(false)} revisions={revisions} version={selected.version ?? 1} /></DialogContent></Dialog>}
   </>;
+  const historyDialog = selected?.kind === "file" && supportsVersioning ? <Dialog onOpenChange={open => { setShowHistory(open); if (!open) setSelection(null); }} open={showHistory}><DialogContent className="task-file-revisions-dialog gap-0 p-0" finalFocus={() => historyAnchor.current?.isConnected ? historyAnchor.current : false} showCloseButton={false}><DialogTitle className="sr-only">{ui("版本记录")}</DialogTitle><TaskFileHistory filePath={path.map(node => mock.text(node.name)).join(" / ")} key={selected.id} onClose={() => setShowHistory(false)} onDownloadVersion={targetVersion => void downloadHistoryVersion(targetVersion)} publishedFile={selected} revisions={revisions} version={selected.version ?? 1} /></DialogContent></Dialog> : null;
 
   return <Dialog open={browserMode && previewOpen} onOpenChange={open => { if (!open) requestPreviewClose(); }}>
   <div className={`task-file-explorer${browserMode ? " task-file-browser-shell" : ""}`} style={sidebar.style} ref={sidebar.rootRef} data-sidebar-collapsed={sidebar.collapsed} data-sidebar-desktop={sidebar.desktop} data-annotation-mode={annotationMode} data-mobile-view={mobilePreview ? "preview" : "tree"} onDragEnter={event => {
@@ -600,9 +648,15 @@ export function TaskFileExplorer({ files: initialFiles, discussionFiles, focused
   }} onKeyDown={event => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") { event.preventDefault(); save(); }
     if (event.key === "Escape") setSelection(null);
+    if (canNavigate && !showHistory && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
+      event.preventDefault();
+      switchPreview(event.key === "ArrowLeft" ? -1 : 1);
+    }
   }}>
     {browserMode ? <>
-      <TaskFileBrowser taskId={taskId} preferenceScope={JSON.stringify([teamId, actorId])} canDelete={canDelete} files={files} displayName={mock.text} directoryId={browserDirectoryId} onDirectoryChange={setBrowserDirectoryId} expandedIds={expandedIds} onExpandedChange={setExpandedIds} onOpen={(id, trigger) => { previewTrigger.current = trigger; selectNode(id); }} onAction={openAction} onCreateFolder={() => setDialog({ type: "create", parentId: browserDirectoryId })} onUpload={openUpload} uploading={uploading} error={error || loaded.error} />
+      <TaskFileBrowser taskId={taskId} preferenceScope={JSON.stringify([teamId, actorId])} canDelete={canDelete} canEdit={canEditFiles} files={files} displayName={mock.text} directoryId={browserDirectoryId} onDirectoryChange={setBrowserDirectoryId} expandedIds={expandedIds} onExpandedChange={setExpandedIds} onOpen={(id, trigger, previewIds) => { previewTrigger.current = trigger; setPreviewOrder(previewIds); selectNode(id); }} onAction={openAction} onCreateFolder={() => setDialog({ type: "create", parentId: browserDirectoryId })} onUpload={openUpload} uploading={uploading} error={error || loaded.error} />
       <input accept={TASK_FILE_UPLOAD_ACCEPT} aria-label={ui("选择上传文件")} hidden multiple onChange={event => void uploadFiles(Array.from(event.target.files ?? []), uploadParentId)} ref={uploadInput} type="file" />
       {uploading && <div className="flex items-center gap-3 p-4" role="status"><Spinner /><span>{ui("正在上传 {0}/{1} 个文件", {0: uploadProgress.completed, 1: uploadProgress.total})}</span><Progress aria-label={ui("上传进度")} max={uploadProgress.total} value={uploadProgress.completed} /></div>}
     </> : <aside aria-label={ui("任务文件")} aria-hidden={sidebar.collapsed || undefined} inert={sidebar.collapsed} className="task-file-explorer-sidebar" id={sidebar.sidebarId} ref={sidebar.sidebarRef}>
@@ -618,7 +672,7 @@ export function TaskFileExplorer({ files: initialFiles, discussionFiles, focused
         </DropdownMenu>
         <input accept={TASK_FILE_UPLOAD_ACCEPT} aria-label={ui("选择上传文件")} hidden multiple onChange={event => void uploadFiles(Array.from(event.target.files ?? []), uploadParentId)} ref={uploadInput} type="file" />
       </div>
-      <div className="task-file-explorer-tree-scroll">{visibleFiles.some(node => !node.archived) ? <TaskFileTree taskId={taskId} canDelete={canDelete} expandedIds={expandedIds} nodes={visibleFiles} onAction={openAction} onExpandedChange={setExpandedIds} onSelect={id => selectNode(id)} selectedId={selectedId} /> : <div className="task-file-explorer-no-results">{query ? ui("没有匹配的文件") : ui("暂无文件")}{query && <button onClick={() => setQuery("")} type="button">{ui("清除搜索")}</button>}</div>}</div>
+      <div className="task-file-explorer-tree-scroll">{visibleFiles.some(node => !node.archived) ? <TaskFileTree taskId={taskId} canDelete={canDelete} canEdit={canEditFiles} expandedIds={expandedIds} nodes={visibleFiles} onAction={openAction} onExpandedChange={setExpandedIds} onSelect={id => { setPreviewOrder([]); selectNode(id); }} selectedId={selectedId} /> : <div className="task-file-explorer-no-results">{query ? ui("没有匹配的文件") : ui("暂无文件")}{query && <button onClick={() => setQuery("")} type="button">{ui("清除搜索")}</button>}</div>}</div>
       </div>
       {sidebar.desktop && <SidebarResizeHandle kind="files" width={sidebar.width} onChange={sidebar.changeWidth} onResizePreview={sidebar.previewResize} onResizeCommit={sidebar.commitResize} onResizeCancel={sidebar.cancelResize} onResizingChange={sidebar.setResizing} min={180} max={sidebar.maxWidth} />}
     </aside>}
@@ -626,8 +680,16 @@ export function TaskFileExplorer({ files: initialFiles, discussionFiles, focused
     {dragging && !showUpload && <div className="task-file-drop-overlay"><Upload size={30} /><strong>{uploading ? ui("正在上传文件…") : ui("松开以上传文件")}</strong><span>{locationLabel(directoryId)}</span></div>}
     <Dialog onOpenChange={setShowUpload} open={showUpload}><DialogContent className="sm:max-w-md" overlayForceRender><DialogHeader><DialogTitle>{ui("上传文件")}</DialogTitle><DialogDescription>{ui("上传到：{0}", {0: locationLabel(uploadParentId)})}</DialogDescription></DialogHeader><Empty className="task-file-upload-dropzone border" onDragOver={event => { event.preventDefault(); event.currentTarget.dataset.dragging = "true"; }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) delete event.currentTarget.dataset.dragging; }} onDrop={event => { event.preventDefault(); event.stopPropagation(); delete event.currentTarget.dataset.dragging; void uploadFiles(Array.from(event.dataTransfer.files), uploadParentId); }}><EmptyHeader><EmptyMedia variant="icon"><Upload /></EmptyMedia><EmptyTitle>{ui("拖入文件，或选择上传")}</EmptyTitle><EmptyDescription>{ui("每次最多 {0} 个文件，单个不超过 {1}", {0: DISCUSSION_UPLOAD_MAX_FILES, 1: TASK_FILE_UPLOAD_MAX_LABEL})}<br />{ui("仅支持可在线预览的文件：{0}", {0: TASK_FILE_UPLOAD_EXTENSIONS_LABEL})}</EmptyDescription></EmptyHeader><EmptyContent><Button onClick={() => uploadInput.current?.click()} variant="outline">{ui("选择文件")}</Button></EmptyContent></Empty></DialogContent></Dialog>
     {!browserMode && previewOverlays}
+    {historyDialog}
     <TaskFileDialogs canDelete={canDelete} dialog={dialog} nodes={files} onClose={() => setDialog(null)} onCreate={(parentId, name) => { const result = createFolder(filesRef.current, parentId, name, actorId); commitFiles(result.nodes); setExpandedIds(current => new Set([...current, ...getNodePath(result.nodes, result.folder.id).filter(node => node.kind === "folder").map(node => node.id)])); }} onDelete={deleteNode} onMove={(nodeId, parentId) => { const next = moveNode(files, nodeId, parentId); commitFiles(next); if (parentId) setExpandedIds(current => new Set([...current, ...getNodePath(next, parentId).filter(node => node.kind === "folder").map(node => node.id)])); }} onRename={renameFile} />
-    {browserMode && <DialogContent className="task-file-preview-dialog task-file-preview-window" data-preview-kind={viewerFile ? getPreviewKind(viewerFile.name, viewerFile.mimeType) : "unknown"} showCloseButton={false} initialFocus={closePreviewButton} finalFocus={() => previewTrigger.current?.isConnected ? previewTrigger.current : sidebar.rootRef.current?.querySelector<HTMLButtonElement>(".task-file-browser-location > button:not(:disabled), .task-file-browser-add") ?? false}>
+    {browserMode && <DialogContent className="task-file-preview-dialog task-file-preview-window" data-preview-kind={viewerFile ? getPreviewKind(viewerFile.name, viewerFile.mimeType) : "unknown"} showCloseButton={false} initialFocus={closePreviewButton} finalFocus={() => previewTrigger.current?.isConnected ? previewTrigger.current : sidebar.rootRef.current?.querySelector<HTMLButtonElement>(".task-file-browser-location > button:not(:disabled), .task-file-browser-add") ?? false} onKeyDown={event => {
+      if (canNavigate && !showHistory && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+        const target = event.target as HTMLElement | null;
+        if (target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
+        event.preventDefault();
+        switchPreview(event.key === "ArrowLeft" ? -1 : 1);
+      }
+    }}>
       <DialogDescription className="sr-only">{ui("文件预览和编辑")}</DialogDescription>
       {previewPane}
       {previewOverlays}

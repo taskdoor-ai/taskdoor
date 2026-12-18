@@ -2,7 +2,7 @@ import { useDetailCopy } from "@/shared/i18n/detail-messages";
 import { useGlobalUi } from "@/shared/i18n/global-ui";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import type { AiShortcutAttempt, AiTransferResult } from "@/features/ai-connection/components/AiConnectionDialog";
-import { MessageSquare } from "lucide-react";
+import { CornerUpLeft, MessageSquare } from "lucide-react";
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TaskFileNode, TaskNode } from "@/shared/model/task-model";
 import type { CollaborationMessage, DiscussionDraft } from "@/features/tasks/lib/task-collaboration";
@@ -59,7 +59,7 @@ type TaskDiscussionProps = {
   composerTools?: ReactNode;
 };
 
-type ComposerMode = { kind: "reply"; id: string } | null;
+type ComposerMode = { kind: "reply"; id: string; focusOnOpen: boolean } | null;
 type ScrollRequest = { kind: "locate"; id: string } | { kind: "latest" } | { kind: "restore"; id: string; top: number };
 
 export function TaskDiscussion({ active = true, readable = true, readRequestSequence, onRead, activities, attentionTarget, currentUser, currentUserName, files, draftKey = "task-discussion", draftInsertion, onConnectAi, onOpenFile, onPreviewAttachment, onPost, onDelete, onCreateSubtask, creatingSubtask = false, retainedSubtaskSources = [], renderAfterMessage, people, followupsByMessageId, onOpenFollowupTask, referenceTasks, onOpenReferenceTask, renderSuggestions, teamId = "", taskId = "", canPin = false, composerTools }: TaskDiscussionProps) {
@@ -132,7 +132,11 @@ export function TaskDiscussion({ active = true, readable = true, readRequestSequ
   const [, refreshClock] = useState(0);
   const now = Date.now();
   const composerTarget = mode ? records.get(mode.id) : undefined;
-  const targetAvailable = Boolean(composerTarget && !composerTarget.deletedAt);
+  const targetAvailable = Boolean(readable && composerTarget && !composerTarget.deletedAt);
+  const outsideResults = mode && !visibleMessages.some(message => message.id === mode.id);
+  const replyAtBottom = targetAvailable && outsideResults;
+  // Changing hosts remounts the editor. Only the initial inline mount may move the caret.
+  if (mode?.focusOnOpen && (outsideResults || !targetAvailable)) setMode({ ...mode, focusOnOpen: false });
   const replyId = mode?.id;
   const insertionIdRef = useRef<string | undefined>(undefined);
   const readCallbackRef = useRef(onRead);
@@ -200,7 +204,8 @@ export function TaskDiscussion({ active = true, readable = true, readRequestSequ
         returnReplyFocusRef.current = null;
         if (id) {
           const record = [...messages.querySelectorAll<HTMLElement>('[id]')].find(element => element.id === `task-activity-${id}`);
-          (record?.querySelector<HTMLElement>(".task-discussion-feed-menu-trigger") ?? messages.closest<HTMLElement>('[role="tabpanel"]'))?.focus({ preventScroll: true });
+          const trigger = record?.querySelector<HTMLElement>(".task-discussion-feed-direct-actions button[aria-expanded], .task-discussion-feed-menu-trigger");
+          (trigger ?? messages.querySelector<HTMLInputElement>(".discussion-filter-search input") ?? messages.closest<HTMLElement>('[role="tabpanel"]'))?.focus({ preventScroll: true });
         }
         return;
       }
@@ -217,16 +222,16 @@ export function TaskDiscussion({ active = true, readable = true, readRequestSequ
       const delta = rect.bottom > visibleBottom ? rect.bottom - visibleBottom : rect.top < visibleTop ? rect.top - visibleTop : 0;
       if (delta) detail.scrollTop += delta;
     };
-    const frame = window.requestAnimationFrame(revealReply);
+    const frame = !mode || mode.focusOnOpen && targetAvailable ? window.requestAnimationFrame(revealReply) : undefined;
     const keepFocusedReplyVisible = () => {
       if (inlineReplyRef.current?.contains(document.activeElement)) revealReply();
     };
     window.visualViewport?.addEventListener("resize", keepFocusedReplyVisible);
     return () => {
-      window.cancelAnimationFrame(frame);
+      if (frame !== undefined) window.cancelAnimationFrame(frame);
       window.visualViewport?.removeEventListener("resize", keepFocusedReplyVisible);
     };
-  }, [mode?.id, targetAvailable]);
+  }, [mode?.id, mode?.focusOnOpen, targetAvailable]);
   useEffect(() => {
     if (!scrollRequest) return;
     const frame = window.requestAnimationFrame(() => {
@@ -257,10 +262,10 @@ export function TaskDiscussion({ active = true, readable = true, readRequestSequ
     return () => window.cancelAnimationFrame(frame);
   }, [scrollRequest, feed.messages.length, reportRead]);
   const startReply = (message: CollaborationMessage) => {
-    if (submittingRef.current || creatingSubtask) return;
+    if (!readable || submittingRef.current || creatingSubtask) return;
     const collapse = mode?.id === message.id;
     returnReplyFocusRef.current = collapse ? message.id : null;
-    setMode(collapse ? null : { kind: "reply", id: message.id });
+    setMode(collapse ? null : { kind: "reply", id: message.id, focusOnOpen: true });
     setError("");
   };
   const startSubtask = (message: CollaborationMessage, trigger: HTMLElement) => {
@@ -296,9 +301,19 @@ export function TaskDiscussion({ active = true, readable = true, readRequestSequ
     }
   };
   const composerKey = replyId ? `${draftKey}:reply:${replyId}` : `${draftKey}:new`;
+  const replyTargetAuthor = composerTarget ? (findPerson(composerTarget.author)?.name ?? mock.text(composerTarget.author)) : "";
+  const replyHeader = replyAtBottom && replyTargetAuthor ? <div className="discussion-composer-reply-context" role="status">
+    <span className="discussion-composer-reply-target">
+      <CornerUpLeft aria-hidden="true" size={12} />
+      <span>{locale === "en" ? "Replying to" : "回复"}</span>
+      <strong title={replyTargetAuthor}>{replyTargetAuthor}</strong>
+    </span>
+    <span className="discussion-composer-reply-hidden">{locale === "en" ? "Original hidden by filter" : "原消息已隐藏"}</span>
+  </div> : undefined;
+  const replyInput = mode && <DiscussionComposer actionLabel={d('reply')} allowQuote={false} autoFocus={mode.focusOnOpen && targetAvailable && !outsideResults} disabled={!targetAvailable} draftKey={composerKey} files={files} header={replyHeader} onCancel={cancelContext} onPreviewAttachment={onPreviewAttachment} onSubmit={submit} people={people} placeholder={d(referenceTasks?.length ? 'taskReplyHint' : 'replyHint')} referenceTasks={referenceTasks} />;
   const replyComposer = mode && <div className="task-discussion-inline-reply" data-reply-to={mode.id} ref={inlineReplyRef}>
     {!targetAvailable && <p className="task-discussion-feed-error" role="alert">{d('originalUnavailable')}</p>}
-    <DiscussionComposer actionLabel={d('reply')} allowQuote={false} autoFocus={targetAvailable} disabled={!targetAvailable} draftKey={composerKey} files={files} onCancel={cancelContext} onPreviewAttachment={onPreviewAttachment} onSubmit={submit} people={people} placeholder={d(referenceTasks?.length ? 'taskReplyHint' : 'replyHint')} referenceTasks={referenceTasks} />
+    {replyInput}
   </div>;
 
   const renderMessage = (message: CollaborationMessage, pinned: boolean) => {
@@ -318,11 +333,11 @@ export function TaskDiscussion({ active = true, readable = true, readRequestSequ
       {feed.messages.length === 0 ? <div className="task-record-empty"><MessageSquare aria-hidden="true" size={22} /><strong>{d('noDiscussion')}</strong><p>{d('discussionHint')}</p></div>
         : visibleMessages.length === 0 ? <p className="discussion-filter-empty">{locale === "en" ? "No discussions match. Try another search or filter." : "没有匹配的讨论，试试调整搜索或筛选条件。"}</p> : <>{pinnedMessages.length > 0 && <ol aria-label={locale === "en" ? "Pinned messages" : "已置顶的讨论"} className="task-discussion-feed-list task-discussion-pinned-list">{pinnedMessages.map(message => renderMessage(message, true))}</ol>}
           {timelineMessages.length > 0 && <ol aria-label={d('taskDiscussion')} className="task-discussion-feed-list">{timelineMessages.map(message => renderMessage(message, false))}</ol>}</>}
-      {!creatingSubtask && mode && (!targetAvailable || !visibleMessages.some(message => message.id === mode.id)) && replyComposer}
+      {!creatingSubtask && outsideResults && !targetAvailable && replyComposer}
     </div>
-    {!mode && !creatingSubtask && <div className="task-discussion-compose" ref={composerRef}>
+    {!creatingSubtask && (!mode || replyAtBottom) && <div className="task-discussion-compose" ref={composerRef}>
       <div className="task-discussion-compose-content">
-        <DiscussionComposer toolsAddon={composerTools} actionLabel={d('post')} allowQuote={false} draftInsertion={draftInsertion} draftKey={composerKey} files={files} onPreviewAttachment={onPreviewAttachment} onSubmit={submit} people={people} placeholder={d(referenceTasks?.length ? 'taskCommentHint' : 'composerHint')} referenceTasks={referenceTasks} />
+        {replyAtBottom ? replyInput : <DiscussionComposer toolsAddon={composerTools} actionLabel={d('post')} allowQuote={false} draftInsertion={draftInsertion} draftKey={composerKey} files={files} onPreviewAttachment={onPreviewAttachment} onSubmit={submit} people={people} placeholder={d(referenceTasks?.length ? 'taskCommentHint' : 'composerHint')} referenceTasks={referenceTasks} />}
       </div>
     </div>}
   </div>;

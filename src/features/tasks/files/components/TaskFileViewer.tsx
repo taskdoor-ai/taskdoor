@@ -16,6 +16,7 @@ import { FileSourceLineNumbers } from "@/features/tasks/files/components/FileSou
 import { TaskMarkdownEditor } from "@/features/tasks/files/components/TaskMarkdownEditor";
 import { TaskFileDownload } from "@/features/tasks/files/components/TaskFileDownload";
 import { TaskFileLoading } from "@/features/tasks/files/components/TaskFileLoading";
+import { TaskFilePagedText } from "@/features/tasks/files/components/TaskFilePagedText";
 import { isTaskFileTextPreviewDeferred } from "@/features/tasks/files/lib/task-file-upload";
 
 export { TaskFileDownload } from "@/features/tasks/files/components/TaskFileDownload";
@@ -40,6 +41,7 @@ type ViewerProps = {
   annotations?: TaskFileAnnotation[];
   draftAnchor?: TaskFileAnnotation["anchor"] | null;
   active?: boolean;
+  allowDownload?: boolean;
 };
 
 function useFileUrl(file: TaskFileNode) {
@@ -162,13 +164,13 @@ function TableDocument({ content, onChange, annotationMode, onSelection }: { con
   </div>;
 }
 
-export function TaskFileViewer({ file, draft, onChange, onSelection, onSelectText, threads, activeThreadId, annotationFocusSequence, onThreadSelect, annotationMode, annotations, draftAnchor, active }: ViewerProps) {
+export function TaskFileViewer({ file, draft, onChange, onSelection, onSelectText, threads, activeThreadId, annotationFocusSequence, onThreadSelect, annotationMode, annotations, draftAnchor, active, allowDownload = true }: ViewerProps) {
   const ui = useGlobalUi();
   const d = useDetailCopy();
   const content = draft ?? getTaskFileContent(file);
   const previewKind = getPreviewKind(file.name, file.mimeType);
   const focusedPageRegion = (draftAnchor?.kind === "region" && draftAnchor.pageIndex !== undefined) || annotations?.some(item => item.id === activeThreadId && item.fileId === file.id && item.version === (file.version ?? 1) && item.anchor.kind === "region" && item.anchor.pageIndex !== undefined);
-  if (!content && isTaskFileTextPreviewDeferred(file)) return <div className="task-file-viewer-unsupported"><FileQuestion size={32} /><strong>{ui("文件较大，请下载后查看。")}</strong><TaskFileDownload file={file} /></div>;
+  if (!content && isTaskFileTextPreviewDeferred(file)) return <TaskFilePagedText allowDownload={allowDownload} file={file} />;
   if (previewKind === "html" && !onChange) return <TaskHtmlAnnotations activeThreadId={activeThreadId} annotationMode={annotationMode} annotations={annotations} draftAnchor={draftAnchor} file={file} html={content?.kind === "text" ? content.text : undefined} onSelection={onSelection} onThreadSelect={onThreadSelect} />;
   // Text revisions keep saved content, except a page-region lookup explicitly
   // targets the retained original bytes and their page geometry.

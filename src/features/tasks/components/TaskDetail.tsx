@@ -629,17 +629,17 @@ export function TaskDetail({
     return <DiscussionSubtaskCreateForm messages={allMessages} request={request} currentUserId={currentUserId} id={`task-discussion-subtask-create-${taskId}-${message.id}`} source={discussionSubtaskSource} contextCurrent={(!request || isDiscussionSubtaskRequestCurrent(request, allMessages)) && allMessages.some(item => item.id === discussionSubtaskSource.messageId && !item.deletedAt && ["member-post", "member-reply"].includes(item.type) && item.message === discussionSubtaskSource.body && item.author === discussionSubtaskSource.author)} key={`${taskId}-${message.id}`} members={members} onCancel={closeDiscussionSubtask} onCreate={createDiscussionSubtask} tags={tagDefinitions} />;
   };
 
-  const openFile = (id: string, version?: number, fromDiscussion = false, trigger?: HTMLElement) => {
+  const openFile = (id: string, version?: number, keepCurrentTab = false, trigger?: HTMLElement) => {
     const candidate = allFiles.find(file => file.id === id);
     const file = candidate && getDiscussionAttachment(allFiles, { fileId: id, name: candidate.name, version: version ?? candidate.version ?? 1 });
     if (!file) { setAttentionMessage(d('fileUnavailable')); return; }
     setAttentionMessage("");
     setAttachmentPreview(file.attachmentOnly || file.retiredBuiltin ? { taskId, file } : null);
-    filePreviewTrigger.current = fromDiscussion ? trigger ?? (typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null) : null;
+    filePreviewTrigger.current = keepCurrentTab ? trigger ?? (typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null) : null;
     setSelectedFileId(id);
     setSelectedFileVersion(version);
     setFileFocusSequence(value => value + 1);
-    if (!fromDiscussion) {
+    if (!keepCurrentTab) {
       setActiveTab("files");
       window.setTimeout(() => document.getElementById(`task-file-preview-${id}`)?.focus({ preventScroll: true }), 0);
     }
@@ -885,7 +885,7 @@ export function TaskDetail({
     {sourceRecord && <aside aria-label={d('suggestionSource')} className="task-source-record" id="task-source-record" tabIndex={-1}>
       <header><strong>{d('previousSuggestion')}</strong><time dateTime={Number.isFinite(Date.parse(sourceRecord.createdAt ?? "")) ? sourceRecord.createdAt : undefined} title={sourceRecord.createdAt ? formatDisplayDateTime(sourceRecord.createdAt, { locale, year: "always" }) ?? undefined : undefined}>{!Number.isFinite(Date.parse(sourceRecord.createdAt ?? "")) && d('originalTime')}{formatDisplayDateTime(sourceRecord.createdAt ?? "", { locale }) ?? formatLegacyDateLabel(sourceRecord.time, locale)}</time><button aria-label={d('closeSource')} onClick={() => setSourceRecord(null)} type="button"><X size={15} /></button></header>
       <p>{sourceRecord.message}</p><small>{d('sourceHint')}</small>
-      {sourceRecord.file && <TaskActivityFileLink fileId={taskFiles.find((file) => file.kind === "file" && !file.archived && file.name === sourceRecord.file)?.id} fileName={sourceRecord.file} onOpen={openFile} />}
+      {sourceRecord.file && <TaskActivityFileLink fileId={taskFiles.find((file) => file.kind === "file" && !file.archived && file.name === sourceRecord.file)?.id} fileName={sourceRecord.file} onOpen={(fileId, version, trigger) => openFile(fileId, version, true, trigger)} />}
     </aside>}
 
 
@@ -909,7 +909,7 @@ export function TaskDetail({
     </section>
 
       <section aria-labelledby="task-detail-tab-files" className="task-detail-section task-files-panel first-section" hidden={activeTab !== "files"} id="task-detail-panel-files" role="tabpanel">
-      <TaskFileExplorer browserMode teamId={teamId} deletionAccess={{ ownerId: confirmedOwnerId, participantIds: currentParticipants, activeMemberIds: activityPeople }} discussionFiles={discussionFiles} transientPreviewFile={attachmentPreview?.taskId === taskId ? attachmentPreview.file : null} onPreviewClose={() => setAttachmentPreview(null)} onAnnotationExitControllerChange={onAnnotationExitControllerChange} onSaved={onFileSaved} currentUser={currentUser} currentUserId={currentUserId} onStartDiscussion={(draft, onPublished) => { setDiscussionInsertion({ id: crypto.randomUUID(), draft, onPublished }); setActiveTab("discussion"); }} files={taskFiles} focusedFileId={selectedFileId} focusedVersion={selectedFileVersion} focusedSequence={fileFocusSequence} focusedTrigger={activeTab === "discussion" ? filePreviewTrigger.current : null} preserveFocusedDirectory={activeTab === "discussion"} key={taskId} taskId={taskId} taskTitle={currentTitle} taskGoal={task.goal}
+      <TaskFileExplorer browserMode teamId={teamId} deletionAccess={{ ownerId: confirmedOwnerId, participantIds: currentParticipants, activeMemberIds: activityPeople }} discussionFiles={discussionFiles} transientPreviewFile={attachmentPreview?.taskId === taskId ? attachmentPreview.file : null} onPreviewClose={() => setAttachmentPreview(null)} onAnnotationExitControllerChange={onAnnotationExitControllerChange} onSaved={onFileSaved} currentUser={currentUser} currentUserId={currentUserId} onStartDiscussion={(draft, onPublished) => { setDiscussionInsertion({ id: crypto.randomUUID(), draft, onPublished }); setActiveTab("discussion"); }} files={taskFiles} focusedFileId={selectedFileId} focusedVersion={selectedFileVersion} focusedSequence={fileFocusSequence} focusedTrigger={activeTab !== "files" ? filePreviewTrigger.current : null} preserveFocusedDirectory={activeTab !== "files"} key={taskId} taskId={taskId} taskTitle={currentTitle} taskGoal={task.goal}
         onNodesChange={files => {
           let shouldTouch = false;
           collaboration.commit(snapshot => {
@@ -923,7 +923,7 @@ export function TaskDetail({
     </section>
 
     {activeTab === "activity" && <section aria-labelledby="task-detail-tab-activity" className="task-detail-section task-activity-section first-section" id="task-detail-panel-activity" role="tabpanel" tabIndex={-1}>
-      <TaskActivityLog activities={activities.filter(message => !message.deletedAt)} commits={task.commits} files={taskFiles} focusedTargetId={situationAttentionId ?? initialAttentionTarget?.targetId} onOpenDiscussion={openActivityDiscussion} onOpenFile={openFile} />
+      <TaskActivityLog activities={activities.filter(message => !message.deletedAt)} commits={task.commits} files={taskFiles} focusedTargetId={situationAttentionId ?? initialAttentionTarget?.targetId} onOpenDiscussion={openActivityDiscussion} onOpenFile={(fileId, version, trigger) => openFile(fileId, version, true, trigger)} />
     </section>}
 
     </div>

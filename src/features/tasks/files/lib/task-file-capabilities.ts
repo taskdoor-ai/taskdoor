@@ -29,6 +29,15 @@ export function isSupportedTaskFileUpload(file: TaskFileCapabilitySource): boole
   return mimeSet.has(mime) || /^application\/[^\s/]+\+(json|xml)$/.test(mime);
 }
 
+/** Alias used by file preview navigation to skip non-previewable formats. */
+export const isPreviewableTaskFile = isSupportedTaskFileUpload;
+
+/** Uploaded versions and read-only snapshots are independent of editing rights. */
+export function canViewTaskFileHistory(file: import("@/shared/model/task-model").TaskFileNode): boolean {
+  return file.kind === "file" && !file.attachmentOnly && !file.archived && !file.retiredBuiltin
+    && Boolean(file.blobId || file.previewData || canEditTaskFile(file) || getPreviewKind(file.name, file.mimeType) === "html");
+}
+
 /** Validate the whole batch before callers begin reading or storing its files. */
 export function validateTaskFileUploads(files: readonly TaskFileCapabilitySource[]): void {
   const unsupported = files.filter(file => !isSupportedTaskFileUpload(file));

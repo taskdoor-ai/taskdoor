@@ -351,6 +351,7 @@ const legacyTaskDetailMocks: Record<TaskDetailId, TaskDetailContent> = {
       { content: "定义分段 ROI 阈值、预算暂停条件和恢复观察窗口。", name: "投流止损线说明.md", section: "requirements", updatedAt: "35 分钟前" },
     ],
     fileNames: ["第二轮投流策略.pdf", "人群包效果分析.xlsx", "投流预算调整记录.md"],
+    participants: ["梁川", "韩序", "周岚"],
     summary: "许宁正在调整媒体投放预算、定向、人群包与 ROI 控制策略。",
   }),
   "fragrance-data": createScenarioTaskDetail("fragrance-data", {

@@ -5,12 +5,18 @@ import { getPreviewKind } from "@/features/tasks/files/lib/task-file-tree";
 /** Matches the formal task-file upload contract; discussions keep their own limit. */
 export const TASK_FILE_UPLOAD_MAX_BYTES = 1024 ** 3;
 export const TASK_FILE_UPLOAD_MAX_LABEL = "1GB";
-const inlineTextMaxBytes = 20 * 1024 * 1024;
+// Keep 1 MB and larger originals in IndexedDB, out of the synchronous task snapshot.
+// HTML can still render directly from its blob up to 20 MiB.
+const blobTextMinBytes = 1_000_000;
+const fullPreviewMaxBytes = 20 * 1024 ** 2;
 
-/** Large text keeps its downloadable original instead of eagerly extracting a full document. */
-export function isTaskFileTextPreviewDeferred(file: Pick<TaskFileNode, "name" | "mimeType" | "sizeBytes">): boolean {
-  return file.sizeBytes !== undefined && file.sizeBytes > inlineTextMaxBytes
-    && ["markdown", "text", "html", "json", "xml"].includes(getPreviewKind(file.name, file.mimeType));
+/** With no inline content, page stored text and retain the HTML sandbox up to 20 MiB. */
+export function isTaskFileTextPreviewDeferred(file: Pick<TaskFileNode, "name" | "mimeType" | "sizeBytes" | "blobId">): boolean {
+  if (file.sizeBytes === undefined) return false;
+  const kind = getPreviewKind(file.name, file.mimeType);
+  if (!["markdown", "text", "html", "json", "xml"].includes(kind)) return false;
+  return file.sizeBytes > fullPreviewMaxBytes
+    || (kind !== "html" && Boolean(file.blobId) && file.sizeBytes >= blobTextMinBytes);
 }
 
 /** Check the entire batch before reading or staging any original. */
@@ -23,7 +29,7 @@ export function validateTaskFileUploadSizes(files: readonly Pick<File, "name" | 
 
 export async function prepareTaskFileUpload(file: File, createdById?: string): Promise<TaskFileNode> {
   validateTaskFileUploadSizes([file]);
-  const node = await stageLocalFileUpload(file, { maxBytes: TASK_FILE_UPLOAD_MAX_BYTES, limitLabel: TASK_FILE_UPLOAD_MAX_LABEL, inlineTextMaxBytes });
+  const node = await stageLocalFileUpload(file, { maxBytes: TASK_FILE_UPLOAD_MAX_BYTES, limitLabel: TASK_FILE_UPLOAD_MAX_LABEL, inlineTextMaxBytes: blobTextMinBytes - 1 });
   return createdById ? { ...node, createdById } : node;
 }
 

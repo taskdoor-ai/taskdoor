@@ -1764,6 +1764,7 @@ function App() {
           focusPrimaryHeadingAfterNavigation("list");
         })}
         nodes={teamWorkspaceNodes}
+        taskNumbers={taskNumbers}
         tagDefinitions={tagDefinitions}
         query={taskQuery}
         onConnectAi={() => setGlobalAiConnectionOpen(true)}
@@ -1827,6 +1828,7 @@ function App() {
             hidden={activeSection !== "home" && activeSection !== "tasks" && activeSection !== "conversation"}
             members={collaborationMembers}
             nodes={teamWorkspaceNodes}
+            taskNumbers={taskNumbers}
             onDeleteTask={requestDeleteTask}
             onQuickCreateTask={canQuickCreateTask ? createQuickTask : undefined}
             quickCreateRequest={quickCreateRequest}

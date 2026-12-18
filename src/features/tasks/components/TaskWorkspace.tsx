@@ -23,6 +23,7 @@ type TaskWorkspaceProps = Pick<TaskWorkspaceListProps, "onQuickCreateTask" | "qu
   hidden: boolean;
   members: PersonOption[];
   nodes: WorkspaceNode[];
+  taskNumbers?: ReadonlyMap<string, number>;
   onFiltersChange: (filters: TaskListFilters) => void;
   onManageTags: (returnFocus?: HTMLElement | null) => void;
   onDeleteTask: (task: TaskNode) => void;
@@ -44,7 +45,7 @@ type TaskWorkspaceProps = Pick<TaskWorkspaceListProps, "onQuickCreateTask" | "qu
   workbench: ReactNode;
 };
 
-export function TaskWorkspace({ children, creation, currentUserId, filters, hidden, members, nodes, onDeleteTask, onQuickCreateTask, quickCreateRequest, onTaskStatusChange, onFiltersChange, onManageTags, onQueryChange, onTaskSelect, onClearTaskSelection, onShowWorkbench, query, selectedTaskId, showingCreation = false, loadingTaskDetail = false, showingWorkbench, tagDefinitions, teamId, teamName, pathItems, onPathSelect, progressComparisonsByTaskId }: TaskWorkspaceProps) {
+export function TaskWorkspace({ children, creation, currentUserId, filters, hidden, members, nodes, taskNumbers, onDeleteTask, onQuickCreateTask, quickCreateRequest, onTaskStatusChange, onFiltersChange, onManageTags, onQueryChange, onTaskSelect, onClearTaskSelection, onShowWorkbench, query, selectedTaskId, showingCreation = false, loadingTaskDetail = false, showingWorkbench, tagDefinitions, teamId, teamName, pathItems, onPathSelect, progressComparisonsByTaskId }: TaskWorkspaceProps) {
   const { t, locale } = useI18n();
   const timeZone = useTeamTimeZone();
   const [calendarDay, setCalendarDay] = useState(() => taskCalendarDate(new Date().toISOString(), timeZone));
@@ -64,7 +65,8 @@ export function TaskWorkspace({ children, creation, currentUserId, filters, hidd
     currentUserId,
     task => mock.field(task.id, "title", task.name),
     timeZone,
-  ), [nodes, currentUserId, query, projectionFilters, tagDefinitions, mock, timeZone, calendarDay]);
+    taskNumbers,
+  ), [nodes, currentUserId, query, projectionFilters, tagDefinitions, mock, timeZone, calendarDay, taskNumbers]);
   const scopeCounts = useMemo(() => buildTaskScopeCounts(
     nodes,
     query,
@@ -73,7 +75,8 @@ export function TaskWorkspace({ children, creation, currentUserId, filters, hidd
     currentUserId,
     task => mock.field(task.id, "title", task.name),
     timeZone,
-  ), [nodes, currentUserId, query, projectionFilters, tagDefinitions, mock, timeZone, calendarDay]);
+    taskNumbers,
+  ), [nodes, currentUserId, query, projectionFilters, tagDefinitions, mock, timeZone, calendarDay, taskNumbers]);
   const detailRef = useRef<HTMLElement>(null);
   const selectedTask = projection.allTasks.find(task => task.id === selectedTaskId);
   const hasDetail = loadingTaskDetail || Boolean(children && selectedTask);

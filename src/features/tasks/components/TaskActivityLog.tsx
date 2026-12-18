@@ -7,7 +7,7 @@ import { useModuleCopy } from "@/shared/i18n/module-messages";
 import { ArrowRight, FileText, History, ListChecks, MessageSquareText } from "lucide-react";
 import React, { useEffect, useState } from "react";
 import type { TaskActivityMock, TaskActivityType, TaskCommitMock, TaskFileNode } from "@/shared/model/task-model";
-import { getTaskActivityCategory, getTaskActivityItems, type TaskActivityCategory } from "@/features/tasks/lib/task-activity";
+import { getTaskActivityCategory, getTaskActivityItems, resolveActivityFile, type TaskActivityCategory } from "@/features/tasks/lib/task-activity";
 import { useResponsiveControlSize } from "@/shared/lib/useResponsiveControlSize";
 import { PersonAvatar, PersonName } from "@/shared/ui/PersonAvatar";
 import { usePersonOptions } from "@/shared/ui/PersonDirectory";
@@ -45,7 +45,7 @@ export function TaskActivityLog({ activities, commits, files, focusedTargetId, o
   files: TaskFileNode[];
   focusedTargetId?: string;
   onOpenDiscussion: (activityId: string) => void;
-  onOpenFile: (fileId: string) => void;
+  onOpenFile: (fileId: string, version?: number, trigger?: HTMLButtonElement) => void;
 }) {
   const m = useModuleCopy();
   const mock = useMockText();
@@ -108,7 +108,11 @@ export function TaskActivityLog({ activities, commits, files, focusedTargetId, o
           <span className="task-change-field">{m.text(change.label)}</span><span className="task-change-before"><span className="sr-only">{m('before')}</span>{activityChangeValue(locale, change.label, change.before) || m('notSet')}</span><ArrowRight aria-hidden="true" size={13} /><span className="task-change-after"><span className="sr-only">{m('after')}</span>{activityChangeValue(locale, change.label, change.after) || m('notSet')}</span>
         </li>)}</ul> : <p className="task-change-description">{"updatedAt" in record && record.updatedAt ? record.message : activityMessage(locale, item.activity.type, mock.text(record.message))}</p>)}
 
-        {recordFiles.length > 0 && <div className="task-change-files">{recordFiles.map((name, index) => <TaskActivityFileLink fileId={files.find((file) => file.kind === "file" && !file.archived && file.name === name)?.id} fileName={name} key={`${name}:${index}`} onOpen={onOpenFile} />)}</div>}
+        {recordFiles.length > 0 && <div className="task-change-files">{recordFiles.map((name, index) => {
+          const ref = item.kind === "commit" ? item.commit.fileRefs?.[index] : undefined;
+          const resolved = resolveActivityFile(files, name, ref);
+          return <TaskActivityFileLink currentLink={!ref} fileId={resolved?.fileId} fileName={name} key={`${name}:${index}`} onOpen={onOpenFile} version={resolved?.version} />;
+        })}</div>}
       </div>
     </li>;
   };

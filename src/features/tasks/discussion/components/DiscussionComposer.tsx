@@ -30,6 +30,8 @@ import { DiscussionTaskReferenceMenu } from "@/features/tasks/discussion/compone
 import { $restoreDiscussionTaskReferences, DiscussionTaskReferenceNode, DiscussionTaskReferenceTasks } from "@/features/tasks/discussion/components/DiscussionTaskReferenceNode";
 
 export type DiscussionComposerProps = {
+  /** Optional ultra-light header strip rendered inside the top of the composer frame. */
+  header?: ReactNode;
   /** Extra controls at the end of the tool row, after @ and attachments. */
   toolsAddon?: ReactNode;
   actionLabel?: string;
@@ -162,7 +164,7 @@ export function DiscussionComposer(props: DiscussionComposerProps) {
   return <ComposerSessionView key={props.draftKey ?? "unkeyed-discussion"} {...props} />;
 }
 
-function ComposerSessionView({ actionLabel = "发布", autoFocus = false, compact = false, allowQuote = true, showShortcutHint = true, onCancel, onSubmit, onPreviewAttachment, people, referenceTasks, files, placeholder = "写下评论，使用 @ 提及协作者…", draftKey, initialValue, draftInsertion, disabled = false, toolsAddon }: DiscussionComposerProps) {
+function ComposerSessionView({ header, actionLabel = "发布", autoFocus = false, compact = false, allowQuote = true, showShortcutHint = true, onCancel, onSubmit, onPreviewAttachment, people, referenceTasks, files, placeholder = "写下评论，使用 @ 提及协作者…", draftKey, initialValue, draftInsertion, disabled = false, toolsAddon }: DiscussionComposerProps) {
   const { isFocusVisible: keyboardFocus } = useFocusVisible({ isTextInput: true });
   const ui = useGlobalUi();
   const d = useDetailCopy();
@@ -371,6 +373,7 @@ function ComposerSessionView({ actionLabel = "发布", autoFocus = false, compac
   const hasFileDrag = (event: DragEvent) => Array.from(event.dataTransfer.types).includes("Files");
 
   return <div aria-busy={submitting || undefined} data-keyboard-focus={keyboardFocus || undefined} className={`discussion-composer${compact ? " compact" : ""}${dragging ? " is-dragging" : ""}`} ref={composerRef} onPointerDownCapture={rememberSelection} onCompositionStart={() => { composingRef.current = true; }} onCompositionEnd={() => { composingRef.current = false; }} onDragEnter={event => { if (!hasFileDrag(event) || unavailable) return; event.preventDefault(); dragDepth.current++; setDragging(true); }} onDragOver={event => { if (hasFileDrag(event)) { event.preventDefault(); event.dataTransfer.dropEffect = unavailable ? "none" : "copy"; } }} onDragLeave={event => { if (!hasFileDrag(event)) return; dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDragging(false); }} onDrop={event => { if (!hasFileDrag(event)) return; event.preventDefault(); dragDepth.current = 0; setDragging(false); addUploads(Array.from(event.dataTransfer.files)); }}>
+    {header}
     {allowQuote && session.draft.quote && <div className="discussion-composer-quote"><span><strong>{d('quote')}{session.draft.quote.author}</strong><span>{session.draft.quote.text}</span></span><button aria-label={ui("移除引用")} disabled={unavailable} onClick={() => updateSession(current => ({ ...current, draft: { ...current.draft, quote: undefined } }))} type="button"><X aria-hidden="true" size={14} /></button></div>}
     <LexicalComposer initialConfig={initialConfig}>
       <div className="discussion-composer-editor">

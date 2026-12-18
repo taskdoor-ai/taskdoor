@@ -1,7 +1,8 @@
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { useProgressCopy } from "@/features/tasks/i18n/progress-copy";
 import { useGlobalUi } from "@/shared/i18n/global-ui";
-import React, { useId } from "react";
+import React from "react";
+import { ChevronDown } from "lucide-react";
 import { getTaskProgressDisplay, type TaskProgressContext } from "@/features/tasks/lib/task-progress-display";
 import { TaskProgressOverview } from "@/features/tasks/components/TaskProgressOverview";
 import { TaskProgressStage } from "@/features/tasks/components/TaskProgressStage";
@@ -41,7 +42,6 @@ export function TaskWorkloadSummary({ compact = false, progressTask, comparison,
   const timeZone = useTeamTimeZone();
   const { locale } = useI18n();
   const p = useProgressCopy();
-  const partialBasisTitleId = useId();
   const projection = getTaskWorkloadProjection({timeZone,comparison,progressTask,completedMinutesByTaskId,progressComparisonsByTaskId,effortTasks,hasSubtasks,series});
   const { assessment, mode, effort, comparison:summaryComparison, display } = projection;
   const { ratio, partialBasis } = display;
@@ -50,11 +50,14 @@ export function TaskWorkloadSummary({ compact = false, progressTask, comparison,
     const count = new Set(partialBasis?.filter(item => item.code === code).map(item => item.taskId)).size;
     return count ? [{ code, label: ui(label, { count }) }] : [];
   }) : [];
-  const basisNote = basisGaps.length ? <aside aria-labelledby={partialBasisTitleId} className="task-ai-partial-basis" role="note">
-    <p id={partialBasisTitleId}>{ui("依据不完整")}</p>
-    {ratio === 1 && <span>{ui("该估值仅反映已纳入的工作。")}</span>}
+  const basisNote = basisGaps.length ? <details className="task-ai-partial-basis">
+    <summary>
+      <span>{ui("依据不完整")} · {basisGaps.length === 1 ? ui("1 项说明") : ui("{count} 项说明", { count: basisGaps.length })}</span>
+      <ChevronDown aria-hidden="true" size={14} />
+      {ratio === 1 && <span>{ui("该估值仅反映已纳入的工作。")}</span>}
+    </summary>
     <ul>{basisGaps.map(({ code, label }) => <li key={code}>{label}</li>)}</ul>
-  </aside> : null;
+  </details> : null;
   const predictionAction = headingAction ?? (onRepredict && progressTask?.status !== "已完成" && progressTask?.status !== "已取消"
     ? <TaskProgressRefresh onRepredict={onRepredict}/> : undefined);
   const effortDays = formatEffortPersonDays(effort.knownMinutes, locale);
@@ -80,7 +83,7 @@ export function TaskWorkloadSummary({ compact = false, progressTask, comparison,
     ? hasCurrentAiAssessment || comparisonModel.historyShowsCompletion && comparisonModel.history.some(point => point.completedMinutes > 0)
     : assessment.burnUp.points.some(point => point.completedHours !== null && point.completedHours > 0);
   if (!hasProgress) return <section aria-label={ui("任务进度")}>
-    <TaskProgressStage model={display} action={predictionAction}/>
+    <TaskProgressStage model={display} action={predictionAction} unavailableLabel="暂无法判断进度"/>
     {basisNote}
     {!compact && <p className="task-completion-effort-total">{effortSummary}</p>}
     {breakdown}
@@ -100,7 +103,7 @@ export function TaskWorkloadSummary({ compact = false, progressTask, comparison,
     scopeMinutes:assessment.scopeHours === null ? null : assessment.scopeHours * 60,
     completedMinutes:assessment.progressRatio === null || assessment.completedHours === null ? null : assessment.completedHours * 60,
   }) : display;
-  const progress = compact ? <TaskProgressStage model={stageDisplay} action={predictionAction}/> : progressTask || hasPartialEstimate ? <>
+  const progress = compact ? <TaskProgressStage model={stageDisplay} action={predictionAction} unavailableLabel="暂无法判断进度"/> : progressTask || hasPartialEstimate ? <>
     <div className="task-burnup-heading"><span>{ui("完成进度")}</span>{predictionAction}</div>
     <TaskProgressOverview model={display} showSchedule={false} />
     {breakdown}

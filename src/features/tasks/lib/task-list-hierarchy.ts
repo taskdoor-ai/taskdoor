@@ -12,8 +12,8 @@ export type TaskHierarchyNode = {
   pathUnavailable: boolean;
 };
 
-type TaskHierarchyOptions = { sort?: "recent" | "created"; pinnedTaskIds?: readonly string[] };
-type BranchOrder = { updatedAt: number | null; createdAt: number | null; statusRank: number };
+type TaskHierarchyOptions = { sort?: "recent" | "created"; numberMatchId?: string; pinnedTaskIds?: readonly string[] };
+type BranchOrder = { numberMatch: boolean; updatedAt: number | null; createdAt: number | null; statusRank: number };
 
 const compareIds = (left: string, right: string): number => left < right ? -1 : left > right ? 1 : 0;
 
@@ -113,16 +113,19 @@ export function buildTaskListHierarchy(
   const orderById = new Map<string, BranchOrder>();
   for (let index = traversal.length - 1; index >= 0; index -= 1) {
     const node = traversal[index];
+    let numberMatch = node.matches && node.task.id === options.numberMatchId;
     let updatedAt = node.matches ? taskUpdatedTime(node.task.updatedAt) : null;
     // Context ancestors do not hide active matches in a completed/cancelled branch.
     let statusRank = node.matches ? taskListStatusRank(node.task.status) : Infinity;
     for (const child of node.children) {
       const childOrder = orderById.get(child.task.id)!;
       if (childOrder.updatedAt !== null && (updatedAt === null || childOrder.updatedAt > updatedAt)) updatedAt = childOrder.updatedAt;
+      numberMatch ||= childOrder.numberMatch;
       statusRank = Math.min(statusRank, childOrder.statusRank);
       node.pinnedBranch ||= child.pinnedBranch;
     }
     orderById.set(node.task.id, {
+      numberMatch,
       updatedAt,
       createdAt: taskUpdatedTime(node.task.createdAt ?? ""),
       statusRank,
@@ -132,7 +135,8 @@ export function buildTaskListHierarchy(
   const compareBranches = (left: TaskHierarchyNode, right: TaskHierarchyNode): number => {
     const leftOrder = orderById.get(left.task.id)!;
     const rightOrder = orderById.get(right.task.id)!;
-    return Number(right.pinnedBranch) - Number(left.pinnedBranch)
+    return Number(rightOrder.numberMatch) - Number(leftOrder.numberMatch)
+      || Number(right.pinnedBranch) - Number(left.pinnedBranch)
       || leftOrder.statusRank - rightOrder.statusRank
       || (options.sort === "created" ? 0 : compareKnownTime(leftOrder.updatedAt, rightOrder.updatedAt))
       || compareKnownTime(leftOrder.createdAt, rightOrder.createdAt)

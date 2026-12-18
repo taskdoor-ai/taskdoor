@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { allTeamWorkspaceNodes } from "../src/ai/mock/data/teamWorkspaceScenarios";
+import { taskDetailMocks } from "../src/ai/mock/data/taskDetailMocks";
+import { activeMembership } from "../src/features/members/lib/team-membership-lifecycle";
+import { canReadWorkspaceTask } from "../src/features/tasks/lib/task-access";
 import { initialPersonalCenterState, loadPersonalCenterState } from "../src/ai/mock/data/memberProfiles";
 import { applyResponsibilityProposal, rebaseResponsibilityUpdateProposal, splitResponsibilityContent } from "../src/ai/mock/lib/responsibilityProposals";
 
 const componentSource = readFileSync(new URL("../src/features/members/components/PersonalCenterPage.tsx", import.meta.url), "utf8");
 const dialogSource = readFileSync(new URL("../src/app/workspace/components/PersonalInfoDialog.tsx", import.meta.url), "utf8");
-const appSource = readFileSync(new URL("../src/app/App.tsx", import.meta.url), "utf8");
 const buttonSource = readFileSync(new URL("../src/shared/ui/button.tsx", import.meta.url), "utf8");
 const selectComponentSource = readFileSync(new URL("../src/shared/ui/select.tsx", import.meta.url), "utf8");
 const stylesheetSource = readFileSync(new URL("../src/shared/styles/personal-center.css", import.meta.url), "utf8");
@@ -15,7 +18,7 @@ const toastStylesheetSource = readFileSync(new URL("../src/shared/styles/toast.c
 test("members table lets team admins edit one active member responsibility at a time", () => {
   assert.match(
     componentSource,
-    /className="team-member-list-head"><span>用户<\/span><span>责任<\/span><span>角色<\/span>/,
+    /className="team-member-list-head"><span>\{m\('user'\)\}<\/span><span>\{m\('responsibility'\)\}<\/span><span>\{m\('role'\)\}<\/span>/,
   );
   assert.match(
     componentSource,
@@ -25,9 +28,9 @@ test("members table lets team admins edit one active member responsibility at a 
     componentSource,
     /const \[editingMembershipId, setEditingMembershipId\] = useState<string \| null>\(null\)/,
   );
-  assert.match(componentSource, /aria-label=\{`编辑\$\{member\?\.name \?\? membership\.email\}的责任`\}/);
+  assert.match(componentSource, /aria-label=\{m\("editMemberResponsibility", \{ name: member\?\.name \?\? membership\.email \}\)\}/);
   assert.match(componentSource, /<Pencil\b[^>]*aria-hidden="true"/);
-  assert.match(componentSource, /className="team-member-responsibility-editor"[\s\S]*?>取消<\/Button>[\s\S]*?>保存<\/Button>/);
+  assert.match(componentSource, /className="team-member-responsibility-editor"[\s\S]*?>\{m\('cancel'\)\}<\/Button>[\s\S]*?>\{m\('save'\)\}<\/Button>/);
   assert.match(componentSource, /canManage && membership\.status === "active"/);
   assert.doesNotMatch(componentSource, /team-member-responsibility[^>]*contentEditable/);
 });
@@ -35,7 +38,7 @@ test("members table lets team admins edit one active member responsibility at a 
 test("responsibility column has readable desktop and narrow-screen layouts", () => {
   const narrowStyles = stylesheetSource.slice(
     stylesheetSource.indexOf("@media (max-width: 760px)"),
-    stylesheetSource.indexOf("@media (max-width: 640px)"),
+    stylesheetSource.indexOf("@media (max-width: 640px) {"),
   );
 
   assert.match(
@@ -57,8 +60,8 @@ test("responsibility column has readable desktop and narrow-screen layouts", () 
 
 test("my responsibility follows personal information in the personal settings navigation", () => {
   const navSource = dialogSource.slice(dialogSource.indexOf("<nav>"), dialogSource.indexOf("</nav>") + "</nav>".length);
-  const personalSettingsStart = navSource.indexOf("<span>个人设置</span>");
-  const teamSettingsStart = navSource.indexOf("<span>团队设置</span>");
+  const personalSettingsStart = navSource.indexOf("<span>{m('personalSettings')}</span>");
+  const teamSettingsStart = navSource.indexOf("<span>{m('teamManagement')}</span>");
   const personalSettingsSource = navSource.slice(personalSettingsStart, teamSettingsStart);
   const teamSettingsSource = navSource.slice(teamSettingsStart);
 
@@ -66,10 +69,10 @@ test("my responsibility follows personal information in the personal settings na
   assert.ok(teamSettingsStart > personalSettingsStart, "团队设置应位于个人设置之后");
   assert.ok(
     personalSettingsSource.indexOf('changeModule("profile")') < personalSettingsSource.indexOf('changeModule("responsibility")'),
-    "我的责任应紧随个人信息，归入个人设置",
+    "我的职责应紧随个人信息，归入个人设置",
   );
-  assert.match(personalSettingsSource, />个人信息<\/span>[\s\S]*?>我的责任<\/span>/);
-  assert.doesNotMatch(teamSettingsSource, /changeModule\("responsibility"\)|>我的责任<\/span>/);
+  assert.match(personalSettingsSource, />\{m\('profile'\)\}<\/span>[\s\S]*?>\{m\('myResponsibilities'\)\}<\/span>/);
+  assert.doesNotMatch(teamSettingsSource, /changeModule\("responsibility"\)|>\{m\('myResponsibilities'\)\}<\/span>/);
 });
 
 test("responsibility view is a single wide document editor with team switching in its toolbar", () => {
@@ -95,7 +98,7 @@ test("responsibility view is a single wide document editor with team switching i
     /const changeTeam = \(teamId: string\)[\s\S]*?onRequestContextChange\(\(\) => \{[\s\S]*?resetResponsibilityDraft\(\)[\s\S]*?onActiveTeamChange\(teamId\)/,
   );
   assert.match(panelSource, /<TeamSelect\b[\s\S]*?onValueChange=\{\(value\) => changeTeam\(String\(value\)\)\}[\s\S]*?value=\{selectedTeam\.id\}/);
-  assert.match(panelSource, /<SelectTrigger\b[^>]*aria-label=\{`切换责任所属团队，当前为\$\{selectedTeam\.name\}`\}/);
+  assert.match(panelSource, /<SelectTrigger\b[^>]*aria-label=\{m\("switchResponsibilityTeam", \{ team: mockTeamName\(locale, selectedTeam\.id, selectedTeam\.name\) \}\)\}/);
   assert.doesNotMatch(workspaceRule, /max-width:\s*var\(--ad-reading-max\)/);
   assert.doesNotMatch(workspaceRule, /grid-template-columns/);
   assert.doesNotMatch(statementListRule, /max-width:\s*var\(--ad-reading-max\)/);
@@ -112,7 +115,7 @@ test("team switch shows names without team logos", () => {
 
   assert.match(
     selectSource,
-    /<SelectTrigger\b[^>]*className="responsibility-team-select"[^>]*>[\s\S]*?<SelectValue>\{selectedTeam\.name\}<\/SelectValue>[\s\S]*?<\/SelectTrigger>/,
+    /<SelectTrigger\b[^>]*className="responsibility-team-select"[^>]*>[\s\S]*?<SelectValue>\{mockTeamName\(locale, selectedTeam\.id, selectedTeam\.name\)\}<\/SelectValue>[\s\S]*?<\/SelectTrigger>/,
     "触发器应保留完整团队名",
   );
   assert.doesNotMatch(selectSource, /<TeamLogo\b/, "团队切换器不应展示 Logo");
@@ -124,7 +127,7 @@ test("team switch shows names without team logos", () => {
   );
   assert.match(
     selectSource,
-    /state\.teams\.map\([\s\S]*?<SelectItem\b[^>]*className="responsibility-team-option"[^>]*value=\{team\.id\}[^>]*>\{team\.name\}<\/SelectItem>/,
+    /state\.teams\.map\([\s\S]*?<SelectItem\b[^>]*className="responsibility-team-option"[^>]*value=\{team\.id\}[^>]*>\{mockTeamName\(locale, team\.id, team\.name\)\}<\/SelectItem>/,
     "每个 SelectItem 应只显示完整团队名",
   );
   assert.match(selectComponentSource, /<SelectPrimitive\.ItemIndicator[\s\S]*?<CheckIcon\b/, "当前团队项应由 Base UI 显示勾选标记");
@@ -138,18 +141,17 @@ test("responsibility is edited as one large text document instead of separate ro
   );
   const statementSource = componentSource.slice(
     componentSource.indexOf("function ResponsibilityStatementList"),
-    componentSource.indexOf("function ResponsibilityUpdatePanel"),
   );
 
   assert.match(panelSource, /const \[responsibilityDraft, setResponsibilityDraft\] = useState\(selectedTeam\.responsibilityDocument\.content\)/);
   assert.match(panelSource, /const saveResponsibilityDocument = \(\)[\s\S]*?const content = responsibilityDraft\.trim\(\)[\s\S]*?responsibilityDocument: \{[\s\S]*?content,/);
   assert.match(
     statementSource,
-    /<Textarea\b[\s\S]*?aria-label="责任说明"[\s\S]*?id="responsibility-document-editor"[\s\S]*?rows=\{8\}[\s\S]*?value=\{draft\}[\s\S]*?\/>/,
+    /<Textarea\b[\s\S]*?aria-label=\{m\('responsibilityDescription'\)\}[\s\S]*?id="responsibility-document-editor"[\s\S]*?rows=\{expanded \? 4 : 8\}[\s\S]*?value=\{dirty \? draft : responsibilityMockText\(locale, team\)\}[\s\S]*?\/>/,
     "应以一个大文本框承载整份责任正文",
   );
-  assert.match(statementSource, /className="responsibility-document-editor-actions"[\s\S]*?disabled=\{!dirty\}[\s\S]*?>取消<\/Button>[\s\S]*?disabled=\{!dirty\}[\s\S]*?>保存<\/Button>/);
-  assert.match(statementSource, /<Textarea[\s\S]*?<div className="responsibility-document-editor-footer">[\s\S]*?最近由 \{document\.updatedBy\} 更新于 \{document\.updatedAt\}[\s\S]*?responsibility-document-editor-actions/);
+  assert.match(statementSource, /className="responsibility-document-editor-actions"[\s\S]*?disabled=\{!dirty\}[\s\S]*?>\{m\('cancel'\)\}<\/Button>[\s\S]*?disabled=\{!dirty\}[\s\S]*?>\{m\('save'\)\}<\/Button>/);
+  assert.match(statementSource, /<Textarea[\s\S]*?<div className="responsibility-document-editor-footer">[\s\S]*?m\("lastUpdated"[\s\S]*?document\.updatedBy[\s\S]*?document\.updatedAt[\s\S]*?responsibility-document-editor-actions/);
   assert.doesNotMatch(panelSource, /<footer>本机原型，最近由/);
   assert.match(panelSource, /toast\.success\(message\)/, "责任保存使用全局操作提示");
   assert.match(toastStylesheetSource, /\.ad-toast-viewport \{[^}]*top:\s*max\(var\(--ad-space-6, 24px\)[^}]*left:\s*50%[^}]*transform:\s*translateX\(-50%\)/s, "操作结果 Toast 应统一显示在顶部居中");
@@ -158,59 +160,56 @@ test("responsibility is edited as one large text document instead of separate ro
   assert.doesNotMatch(panelSource, /editingParagraphIndex|editingParagraphDraft|deleteParagraphIndex/);
 });
 
-test("an existing responsibility exposes its update through a visible AI suggestion disclosure", () => {
-  const statementSource = componentSource.slice(componentSource.indexOf("function ResponsibilityStatementList"));
-  const triggerStart = statementSource.lastIndexOf("<Button", statementSource.indexOf('className="responsibility-update-trigger"'));
-  const triggerEnd = statementSource.indexOf("</Button>", triggerStart) + "</Button>".length;
-  const triggerSource = statementSource.slice(triggerStart, triggerEnd);
-
-  assert.match(statementSource, /const currentClaims = claims\.map\(\(claim\) => rebaseResponsibilityUpdateProposal\(document, claim\)\)/);
-  assert.match(statementSource, /id="responsibility-ai-suggestions-trigger"/);
-  assert.match(statementSource, /aria-label=\{suggestionsOpen \? "收起 AI 建议" : "查看 AI 建议"\}/);
-  assert.match(statementSource, /aria-expanded=\{/);
-  assert.match(statementSource, /aria-controls="responsibility-ai-suggestions"/);
-  assert.match(statementSource, /id=\{`responsibility-update-panel-\$\{claim\.id}`\}/);
-  assert.match(statementSource, /className="responsibility-update-panel"/);
-  assert.match(statementSource, /suggestionsOpen && currentClaims\.length \? <ul[\s\S]*?<ResponsibilityUpdatePanel/);
-  assert.match(statementSource, /claim\.description/);
-  assert.match(statementSource, />查看依据</);
-  assert.match(statementSource, /onClick=\{\(\) => onResolve\(claim, "accepted"\)\}[\s\S]{0,300}>更新<\/Button>/);
-  assert.match(triggerSource, /size="sm"/);
-  assert.match(triggerSource, /variant="inference"/);
-  assert.match(triggerSource, /<Sparkles\b[^>]*aria-hidden="true"[^>]*\/>\s*(?:<span[^>]*>)?AI 建议(?:<\/span>)?\s*<\/Button>/);
-  assert.doesNotMatch(triggerSource, /RefreshCw/);
-
-  assert.match(
-    buttonSource,
-    /inference:\s*"[^"]*bg-\[var\(--ad-inference-soft\)\][^"]*!text-\[color:var\(--ad-inference\)\][^"]*"/,
-    "AI 建议按钮应使用黄色 inference 语义 token",
-  );
-  assert.match(
-    stylesheetSource,
-    /\.responsibility-update-panel \{[^}]*border-left:\s*2px solid var\(--ad-inference\)[^}]*background:\s*color-mix\(in srgb, var\(--ad-inference-soft\)/s,
-    "展开面板应延续黄色 inference 语义",
-  );
+test("我的职责只保留自动更新和分析职责变化，不再提供独立的 AI 建议入口", () => {
+  const editor = componentSource.slice(componentSource.indexOf("function ResponsibilityStatementList"));
+  const head = editor.slice(editor.indexOf('className="responsibility-document-editor-head"'), editor.indexOf("<Textarea"));
+  const messages = readFileSync(new URL("../src/shared/i18n/module-messages.ts", import.meta.url), "utf8");
+  assert.match(head, /role="switch"/);
+  assert.doesNotMatch(head, /<Button|Sparkles/);
+  assert.doesNotMatch(editor, /responsibility-ai-suggestions-trigger|hideAiSuggestions|viewAiSuggestions|["']aiSuggestions["']/);
+  assert.doesNotMatch(stylesheetSource, /responsibility-update-trigger/);
+  assert.doesNotMatch(messages, /["'](?:hideAiSuggestions|viewAiSuggestions|aiSuggestions)["']|“AI 建议”|under AI suggestions/);
+  assert.match(editor, /onClick=\{analyzeResponsibilities\}[\s\S]*?m\("analyzeResponsibilities"\)/);
 });
 
-test("every evidence item is a separate summary row with a view arrow action", () => {
-  const evidenceSource = componentSource.slice(componentSource.indexOf("function ResponsibilityEvidenceList"));
-  const evidenceRowRule = stylesheetSource.match(/\.responsibility-evidence-row \{[^}]*}/s)?.[0] ?? "";
-
-  assert.match(appSource, /<PersonalCenterModal\b[^>]*onOpenEvidence=\{openTask\}/, "依据查看应复用真实任务打开能力");
-  assert.match(dialogSource, /onOpenEvidence:\s*\(taskId:\s*string\)\s*=>\s*void/);
-  assert.match(dialogSource, /<PersonalResponsibilityPanel\b[^>]*onOpenEvidence=\{onOpenEvidence\}/);
-  assert.match(componentSource, /export function PersonalResponsibilityPanel[\s\S]{0,650}?onOpenEvidence:\s*\(taskId:\s*string\)\s*=>\s*void/);
-  assert.match(evidenceSource, /claim\.evidence\.map\(\(evidence\) => <li className="responsibility-evidence-row"/);
-  assert.match(evidenceSource, /<strong>\{evidence\.label\}<\/strong><small>\{evidence\.meta\}<\/small>/);
-  assert.match(
-    evidenceSource,
-    /evidence\.taskId\s*\?\s*<Button\b(?=[^>]*onClick=\{\(\) => onOpenEvidence\(evidence\.taskId[^)]*\)\})[^>]*aria-label=\{`查看依据：\$\{evidence\.label\}`\}[\s\S]{0,320}?>查看[\s\S]{0,120}?<ArrowRight\b[^>]*aria-hidden="true"[\s\S]{0,120}?:\s*null/,
-    "只有可定位到真实任务的依据才应显示“查看 →”按钮",
-  );
-  assert.match(evidenceRowRule, /grid-template-columns:\s*minmax\(0, 1fr\) auto|justify-content:\s*space-between/);
+test("分析后用顶部提示引导查看完整的职责更新，直接展示预览", () => {
+  const editor = componentSource.slice(componentSource.indexOf("function ResponsibilityStatementList"));
+  assert.match(editor, /prepareResponsibilityUpdate\(team\)/);
+  assert.match(editor, /setSuggestionsOpen\(true\)[\s\S]*?toast\.success\(m\("responsibilityAnalysisPending"\)/);
+  assert.match(editor, /expanded && <div[\s\S]*?role="region" className="responsibility-update-panel"/);
+  assert.match(editor, /m\("suggestedUpdate"\)[\s\S]*?responsibilityMockText\(locale, team, review\.content\)/);
+  assert.match(editor, /aria-busy=\{analyzing\}[\s\S]*?disabled=\{analyzing \|\| dirty\}[\s\S]*?variant="inference"/);
+  assert.match(buttonSource, /inference:\s*"[^"]*bg-\[var\(--ad-inference-soft\)\][^"]*!text-\[color:var\(--ad-inference\)\][^"]*"/);
+  assert.match(stylesheetSource, /\.responsibility-update-panel \{[^}]*border: 1px dashed var\(--ad-border-strong\)[^}]*background: var\(--ad-surface\);/);
+  assert.match(stylesheetSource, /\.responsibility-update-copy \{[^}]*white-space:\s*pre-wrap/);
 });
 
-test("creator update evidence maps to real tasks before exposing view actions", () => {
+test("职责建议只展示全文、忽略与确认更新，不提供依据入口、列表或任务跳转", () => {
+  const editor = componentSource.slice(componentSource.indexOf("function ResponsibilityStatementList"));
+  const panel = editor.slice(editor.indexOf('className="responsibility-update-panel"'));
+  assert.match(panel, /responsibility-update-copy[\s\S]*?review\.content/);
+  assert.equal(panel.match(/<Button\b/g)?.length, 2);
+  assert.match(panel, /m\("ignore"\)[\s\S]*?m\("confirmResponsibilityUpdate"\)/);
+  assert.doesNotMatch(editor, /[Ee]vidence|<a\b|<details\b/);
+  assert.doesNotMatch(dialogSource, /getEvidenceHref/);
+  assert.doesNotMatch(stylesheetSource, /responsibility-(?:proposal-)?evidence/);
+  assert.match(dialogSource, /<AuditLogPanel\b[^>]*onOpenTask=\{onOpenEvidence\}/);
+});
+
+test("各团队的分析来源属于对应团队且演示成员有读取权限", () => {
+  for (const team of initialPersonalCenterState.teams) {
+    for (const item of team.observedClaims.flatMap(claim => claim.evidence ?? [])) {
+      if (!item.taskId) continue;
+      const task = allTeamWorkspaceNodes.find(node => node.id === item.taskId && node.teamId === team.id);
+      assert.ok(task?.kind === "task", item.label);
+      const actor = initialPersonalCenterState.profile.name;
+      const participantIds = task.participantIds ?? taskDetailMocks[task.id as keyof typeof taskDetailMocks]?.participants;
+      assert.ok(canReadWorkspaceTask({ ownerId: task.ownerId, participantIds }, actor, !!activeMembership(team, actor)), item.label);
+    }
+  }
+});
+
+test("creator analysis still refers to the original source tasks", () => {
   const team = initialPersonalCenterState.teams.find((item) => item.id === "creator-commerce");
   assert.ok(team);
   const updateClaim = team.observedClaims.find((claim) => claim.proposal?.operation === "update");
@@ -255,23 +254,14 @@ test("loading saved responsibility evidence removes the legacy local synthetic t
   }
 });
 
-test("a proposed addition is one compact row with evidence and a single plus confirmation", () => {
-  const statementSource = componentSource.slice(componentSource.indexOf("function ResponsibilityStatementList"));
-  const addRowSource = componentSource.slice(
-    componentSource.indexOf("function ResponsibilityAddRow"),
-    componentSource.indexOf("function ResponsibilityConflictRow"),
-  );
-
-  assert.match(statementSource, /className="responsibility-add-row"/);
-  assert.match(statementSource, /className="responsibility-statement-marker is-proposed"/);
-  assert.match(statementSource, /if \(proposal\?\.operation === "add"\) return <ResponsibilityAddRow[\s\S]*return <ResponsibilityConflictRow/);
-  assert.match(statementSource, /id=\{`responsibility-proposal-\$\{claim\.id}-apply`\}/);
-  assert.match(statementSource, /aria-label=\{`添加责任：\$\{claim\.description}`\}/);
-  assert.match(statementSource, /<Plus[^>]*aria-hidden="true"/);
-  assert.match(statementSource, /aria-label=\{`新增责任依据/);
-  assert.equal(addRowSource.match(/<Plus\b/g)?.length, 1);
-  assert.equal(addRowSource.match(/onResolve\(claim, "accepted"\)/g)?.length, 1);
-  assert.doesNotMatch(addRowSource, /<Textarea|>添加<\/Button>|新增责任<\/label>/);
+test("修改和新增共用一组整份确认及忽略操作，编辑期间禁止确认", () => {
+  const editor = componentSource.slice(componentSource.indexOf("function ResponsibilityStatementList"));
+  assert.equal(editor.match(/onResolve\("accepted"\)/g)?.length, 1);
+  assert.equal(editor.match(/onResolve\("hidden"\)/g)?.length, 1);
+  assert.equal(editor.match(/<Textarea\b/g)?.length, 1);
+  assert.match(editor, /review\.status === "pending" && review\.changed && <Button disabled=\{dirty\} onClick=\{\(\) => onResolve\("accepted"\)\}[\s\S]*?m\("confirmResponsibilityUpdate"\)/);
+  assert.match(componentSource, /decision === "accepted" && responsibilityDirty[\s\S]*?resolveResponsibilityUpdate\(current, selectedTeam, decision,/);
+  assert.doesNotMatch(editor, /<Plus\b|ResponsibilityAddRow|responsibility-add-row|onResolve\(claim,/);
 });
 
 test("add and update proposals apply distinct document operations", () => {

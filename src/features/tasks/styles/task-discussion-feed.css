@@ -81,6 +81,11 @@
 .task-discussion-feed-message button:focus-visible, .task-discussion-feed-message time:focus-visible { outline: 2px solid var(--ad-focus); outline-offset: 3px; border-radius: 4px; }
 .task-discussion-compose-content { min-width: 0; flex: 1; }
 .task-discussion-compose-content > .discussion-composer { display: flex; max-height: 180px; flex-direction: column; }
+.task-discussion-compose-content > .discussion-composer .discussion-composer-reply-context { display: flex; min-width: 0; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 12px 4px; border-bottom: 1px solid var(--ad-border-soft); border-top-left-radius: calc(var(--ad-radius-input) - 1px); border-top-right-radius: calc(var(--ad-radius-input) - 1px); background: color-mix(in srgb, var(--ad-surface-subtle) 45%, transparent); color: var(--ad-ink-tertiary); font-size: var(--ad-text-caption); line-height: 1.4; }
+.discussion-composer-reply-target { display: inline-flex; min-width: 0; align-items: center; gap: 5px; }
+.discussion-composer-reply-target > svg { flex: 0 0 auto; }
+.discussion-composer-reply-target > strong { min-width: 0; overflow: hidden; color: var(--ad-ink); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.discussion-composer-reply-hidden { flex: 0 0 auto; color: var(--ad-ink-tertiary); font-size: 11.5px; white-space: nowrap; }
 .task-discussion-compose-content > .discussion-composer .discussion-composer-editor { min-height: 0; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; }
 .task-discussion-compose-content > .discussion-composer .discussion-composer-input { min-height: 56px; max-height: none; padding: 8px 12px; line-height: 20px; overflow: visible; }
 .task-discussion-compose-content > .discussion-composer .discussion-composer-placeholder { inset-inline: 12px; top: 8px; line-height: 20px; }
