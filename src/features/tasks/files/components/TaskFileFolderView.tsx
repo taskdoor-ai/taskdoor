@@ -80,6 +80,7 @@ export function TaskFileFolderView({
   onOpen,
   onAction,
   canDelete,
+  canEdit = true,
   displayName,
   sort = 'name',
 }: {
@@ -93,6 +94,7 @@ export function TaskFileFolderView({
   onDirectoryChange: (id: string | null) => void
   onOpen: (id: string, trigger: HTMLElement) => void
   canDelete?: (nodeId: string) => boolean
+  canEdit?: boolean
   sort?: TaskFileSort
   onAction: (action: TaskFileAction) => void
   /** A node's name as shown (the discussion folder in the interface's language, #65). */
@@ -181,7 +183,7 @@ export function TaskFileFolderView({
                 </>
               )}
             </button>
-            <TaskFileNodeMenu taskId={taskId} canDelete={canDelete?.(node.id)} className="task-file-folder-more" node={node} onAction={onAction} />
+            <TaskFileNodeMenu taskId={taskId} canDelete={canDelete?.(node.id)} canEdit={canEdit} className="task-file-folder-more" node={node} onAction={onAction} />
           </li>
         )
       })}

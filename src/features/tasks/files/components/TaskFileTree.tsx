@@ -5,8 +5,9 @@ import { useGlobalUi } from "@/shared/i18n/global-ui";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { useDetailCopy } from "@/shared/i18n/detail-messages";
 import { useMockText } from "@/ai/mock/i18n/MockDataProvider";
-import { ChevronDown, ChevronRight, MoreHorizontal, Pencil, Bookmark, Trash2, MoveRight } from "lucide-react";
+import { ChevronDown, ChevronRight, History, MoreHorizontal, Pencil, Bookmark, Trash2, MoveRight } from "lucide-react";
 import { useFileFavorite } from "@/features/tasks/files/lib/useFileFavorite";
+import { canViewTaskFileHistory } from "@/features/tasks/files/lib/task-file-capabilities";
 import React from "react";
 import { Button as AriaButton, Tree, TreeItem, TreeItemContent } from "react-aria-components";
 import type { TaskFileNode } from "@/shared/model/task-model";
@@ -19,24 +20,31 @@ import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 
-export type TaskFileAction = { type: "rename" | "move" | "delete"; nodeId: string };
+export type TaskFileAction =
+  | { type: "rename" | "move" | "delete"; nodeId: string }
+  | { type: "history"; nodeId: string; anchor: HTMLElement | null };
 
 export function TaskFileNodeIcon({ node, expanded = false }: { node: TaskFileNode; expanded?: boolean }) {
   const Icon = getTaskFileNodeIcon(node, expanded);
   return <Icon aria-hidden="true" size={15} />;
 }
 
-export function TaskFileNodeMenu({ node, onAction, className = "", tabIndex, canDelete = false, taskId = "" }: {
+export function TaskFileNodeMenu({ node, onAction, className = "", tabIndex, canDelete = false, canEdit = true, taskId = "" }: {
   taskId?: string;
   node: TaskFileNode;
   onAction: (action: TaskFileAction) => void;
   className?: string;
   tabIndex?: number;
   canDelete?: boolean;
+  canEdit?: boolean;
 }) {
   const ui = useGlobalUi();
   const d = useDetailCopy();
   const favorite = useFileFavorite(taskId, node);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
+  const canHistory = canViewTaskFileHistory(node);
+  const canRemove = canEdit && canDelete;
+  if (!favorite.available && !canHistory && !canEdit && !canRemove) return null;
   return <DropdownMenu>
     <DropdownMenuTrigger
       aria-label={ui("{0}的更多操作", {0: node.name})}
@@ -45,6 +53,7 @@ export function TaskFileNodeMenu({ node, onAction, className = "", tabIndex, can
       onPointerDown={(event) => event.stopPropagation()}
       onKeyDown={(event) => { if (event.key !== "Tab") event.stopPropagation(); }}
       onKeyUp={(event) => { if (event.key !== "Tab") event.stopPropagation(); }}
+      ref={triggerRef}
       render={<Button size="icon-sm" variant="ghost" />}
       tabIndex={tabIndex}
     >
@@ -53,15 +62,16 @@ export function TaskFileNodeMenu({ node, onAction, className = "", tabIndex, can
     <DropdownMenuContent align="end" className="task-workspace-row-menu" sideOffset={4} onClick={(event) => event.stopPropagation()}>
       <DropdownMenuGroup>
         {favorite.available && <DropdownMenuItem onClick={favorite.toggle}><Bookmark aria-hidden="true" size={15} />{favorite.label}</DropdownMenuItem>}
-        <DropdownMenuItem onClick={() => onAction({ type: "rename", nodeId: node.id })}><Pencil aria-hidden="true" size={15} />{d('rename')}</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => onAction({ type: "move", nodeId: node.id })}><MoveRight aria-hidden="true" size={15} />{ui("移动到")}</DropdownMenuItem>
-        {canDelete && <DropdownMenuItem onClick={() => onAction({ type: "delete", nodeId: node.id })} variant="destructive"><Trash2 aria-hidden="true" size={15} />{ui("删除")}</DropdownMenuItem>}
+        {canEdit && <DropdownMenuItem onClick={() => onAction({ type: "rename", nodeId: node.id })}><Pencil aria-hidden="true" size={15} />{d('rename')}</DropdownMenuItem>}
+        {canEdit && <DropdownMenuItem onClick={() => onAction({ type: "move", nodeId: node.id })}><MoveRight aria-hidden="true" size={15} />{ui("移动到")}</DropdownMenuItem>}
+        {canHistory && <DropdownMenuItem onClick={() => onAction({ type: "history", nodeId: node.id, anchor: triggerRef.current })}><History aria-hidden="true" size={15} />{ui("查看版本记录")}</DropdownMenuItem>}
+        {canRemove && <DropdownMenuItem onClick={() => onAction({ type: "delete", nodeId: node.id })} variant="destructive"><Trash2 aria-hidden="true" size={15} />{ui("删除")}</DropdownMenuItem>}
       </DropdownMenuGroup>
     </DropdownMenuContent>
   </DropdownMenu>;
 }
 
-export function TaskFileTree({ expandedIds, nodes, onAction, onExpandedChange, onSelect, selectedId, browser = false, displayName: formatName, allNodes = nodes, canDelete, taskId, sort = "name" }: {
+export function TaskFileTree({ expandedIds, nodes, onAction, onExpandedChange, onSelect, selectedId, browser = false, displayName: formatName, allNodes = nodes, canDelete, canEdit = true, taskId, sort = "name" }: {
   taskId?: string;
   expandedIds: Set<string>;
   nodes: TaskFileNode[];
@@ -73,6 +83,7 @@ export function TaskFileTree({ expandedIds, nodes, onAction, onExpandedChange, o
   displayName?: (name: string) => string;
   allNodes?: TaskFileNode[];
   canDelete?: (nodeId: string, policy?: FolderDeletePolicy) => boolean;
+  canEdit?: boolean;
   sort?: TaskFileSort;
 }) {
   const ui = useGlobalUi();
@@ -139,7 +150,7 @@ export function TaskFileTree({ expandedIds, nodes, onAction, onExpandedChange, o
           </small>
           <small className="task-file-folder-updated">{formatDisplayDateTime(node.updatedAt, { locale, timeZone })}</small>
         </> : <>{name}{count}</>}
-        <TaskFileNodeMenu canDelete={canDelete?.(node.id)} node={node} taskId={taskId} onAction={onAction} tabIndex={isFocused ? 0 : -1} />
+        <TaskFileNodeMenu canDelete={canDelete?.(node.id)} canEdit={canEdit} node={node} taskId={taskId} onAction={onAction} tabIndex={isFocused ? 0 : -1} />
       </>}</TreeItemContent>
       {children.map(renderNode)}
     </TreeItem>;

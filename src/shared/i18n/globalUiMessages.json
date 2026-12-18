@@ -3416,5 +3416,13 @@
   "partialProgressStaleEffort": {
     "zh": "{count} 个任务的工作量估算已过期",
     "en": "Tasks with an outdated workload estimate ({count})"
+  },
+  "partialProgressOneDetail": {
+    "zh": "1 项说明",
+    "en": "1 detail"
+  },
+  "partialProgressDetails": {
+    "zh": "{count} 项说明",
+    "en": "{count} details"
   }
 }

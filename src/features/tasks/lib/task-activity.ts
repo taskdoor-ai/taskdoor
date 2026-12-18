@@ -1,4 +1,4 @@
-import type { TaskActivityChange, TaskActivityMock, TaskActivityType, TaskCommitMock, TaskMessageVia } from "@/shared/model/task-model.ts";
+import type { TaskActivityChange, TaskActivityMock, TaskActivityType, TaskCommitMock, TaskFileNode, TaskMessageVia } from "@/shared/model/task-model.ts";
 
 export type TaskActivityStore = Record<string, TaskActivityMock[]>;
 export type TaskDiscussionThread = { activity: TaskActivityMock; replies: TaskActivityMock[]; context?: TaskActivityMock };
@@ -304,4 +304,12 @@ export function getTaskDetailTabForTarget(
     if (activity && !isDiscussionActivity(activity) && activity.type !== "ai-insight") return "activity";
   }
   return "discussion";
+}
+
+/** Never substitute another file with the same name for a fixed reference. */
+export function resolveActivityFile(files: readonly TaskFileNode[], name: string, ref?: { fileId: string; version?: number }) {
+  const candidates = files.filter(file => file.kind === "file" && !file.archived && !file.retiredBuiltin
+    && (ref ? file.id === ref.fileId : file.name === name));
+  if (candidates.length !== 1 || (ref?.version !== undefined && (!Number.isSafeInteger(ref.version) || ref.version < 1))) return;
+  return ref ?? { fileId: candidates[0].id };
 }

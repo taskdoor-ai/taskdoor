@@ -45,6 +45,7 @@ export type WorkspaceNavigationProps = {
   filters: TaskListFilters;
   onFiltersChange: (filters: TaskListFilters) => void;
   nodes: WorkspaceNode[];
+  taskNumbers?: ReadonlyMap<string, number>;
   tagDefinitions: TagDefinition[];
   query: string;
   activeSection: PrimarySection;
@@ -72,7 +73,7 @@ function readNavigationWidth() {
   }
 }
 
-export function WorkspaceNavigation({ onOpenRecycleBin, onOpenFavorites, activeTeamId, onConnectAi, onCreateTask, canCreateTask = true, onOpenPersonalCenter, onTeamChange, onSignOut, onOpenNotificationTask, discussionNotifications, likeNotifications, discussionReadReceipt, getNotificationTaskTitle, onDiscussionReadHandled, showDemoNotifications = true, teams, theme, toggleTheme, userId, userProfile, filters, onFiltersChange, nodes, tagDefinitions, query, activeSection }: WorkspaceNavigationProps) {
+export function WorkspaceNavigation({ onOpenRecycleBin, onOpenFavorites, activeTeamId, onConnectAi, onCreateTask, canCreateTask = true, onOpenPersonalCenter, onTeamChange, onSignOut, onOpenNotificationTask, discussionNotifications, likeNotifications, discussionReadReceipt, getNotificationTaskTitle, onDiscussionReadHandled, showDemoNotifications = true, teams, theme, toggleTheme, userId, userProfile, filters, onFiltersChange, nodes, taskNumbers, tagDefinitions, query, activeSection }: WorkspaceNavigationProps) {
   const { t, locale } = useI18n();
   const taskFiltersActive = activeSection === "tasks" || activeSection === "home";
   const timeZone = useTeamTimeZone();
@@ -87,7 +88,7 @@ export function WorkspaceNavigation({ onOpenRecycleBin, onOpenFavorites, activeT
   const closeTriggerRef = useRef<HTMLButtonElement>(null);
   const normalizedFilters = useMemo(() => normalizeTaskWorkspaceFilters(filters), [filters]);
   const selectedStatuses = getTaskStatusFilters(normalizedFilters);
-  const projection = useMemo(() => buildTaskListProjection(nodes, query, normalizedFilters, tagDefinitions, userId, task => task.name, timeZone), [nodes, query, normalizedFilters, tagDefinitions, userId, timeZone, calendarDay]);
+  const projection = useMemo(() => buildTaskListProjection(nodes, query, normalizedFilters, tagDefinitions, userId, task => task.name, timeZone, taskNumbers), [nodes, query, normalizedFilters, tagDefinitions, userId, timeZone, calendarDay, taskNumbers]);
   const navigationLabel = t("list.nav");
   const closeLabel = locale === "en" ? "Close navigation" : "关闭导航";
   const resizeLabel = locale === "en" ? "Resize navigation" : "调整侧边栏宽度";

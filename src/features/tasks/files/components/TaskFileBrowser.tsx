@@ -16,6 +16,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu'
+import { isPreviewableTaskFile } from '@/features/tasks/files/lib/task-file-capabilities'
 import { TaskFileTree, type TaskFileAction } from '@/features/tasks/files/components/TaskFileTree'
 import {
   getNodePath,
@@ -80,6 +81,7 @@ export function TaskFileBrowser({
   onOpen,
   onAction,
   canDelete,
+  canEdit = true,
   onCreateFolder,
   onUpload,
   uploading,
@@ -93,8 +95,9 @@ export function TaskFileBrowser({
   onDirectoryChange: (id: string | null) => void
   expandedIds: Set<string>
   onExpandedChange: (ids: Set<string>) => void
-  onOpen: (id: string, trigger: HTMLElement) => void
+  onOpen: (id: string, trigger: HTMLElement, previewIds: string[]) => void
   canDelete?: (nodeId: string) => boolean
+  canEdit?: boolean
   onAction: (action: TaskFileAction) => void
   onCreateFolder: () => void
   onUpload: () => void
@@ -149,6 +152,38 @@ export function TaskFileBrowser({
   const treeExpandedIds = needle
     ? new Set(searchFolderIds.filter((id) => !collapsedSearchIds.has(id)))
     : expandedIds
+  // Capture the visible previewable file order at the originating row.
+  const openFile = (id: string, trigger: HTMLElement) => {
+    const file = visible.find(node => node.id === id)
+    if (!file) return
+    let ordered = flatMatches
+    if (!needle) {
+      ordered = sortTaskFileNodes(visible.filter(node => node.parentId === file.parentId), sort, locale, displayName)
+    } else if (view === 'tree') {
+      const hits = new Set(flatMatches.map(node => node.id))
+      const children = new Map<string | null, TaskFileNode[]>()
+      for (const node of sortTaskFileNodes(result.nodes, sort, locale, displayName)) {
+        const siblings = children.get(node.parentId) ?? []
+        siblings.push(node)
+        children.set(node.parentId, siblings)
+      }
+      ordered = []
+      const visit = (parent: string | null, insideMatchedFolder: boolean) => {
+        for (const node of children.get(parent) ?? []) {
+          if (node.kind === 'folder') {
+            if (treeExpandedIds.has(node.id)) visit(node.id, insideMatchedFolder || hits.has(node.id))
+          } else if (hits.has(node.id) || insideMatchedFolder) {
+            ordered.push(node)
+          }
+        }
+      }
+      visit(null, false)
+    }
+    const ids = ordered
+      .filter(node => node.kind === 'file' && !node.retiredBuiltin && isPreviewableTaskFile(node))
+      .map(node => node.id)
+    onOpen(id, trigger, ids)
+  }
   useEffect(() => {
     if (directoryId && !visible.some((file) => file.id === directoryId && file.kind === 'folder'))
       onDirectoryChange(null)
@@ -297,12 +332,12 @@ export function TaskFileBrowser({
           files={visible}
           layout={view}
           {...(needle ? { matches: flatMatches } : {})}
-          canDelete={canDelete} onAction={onAction}
+          canDelete={canDelete} canEdit={canEdit} onAction={onAction}
           onDirectoryChange={(id) => {
             search('')
             onDirectoryChange(id)
           }}
-          onOpen={onOpen}
+          onOpen={openFile}
         />
       ) : view === 'tree' && result.nodes.length ? (
         <TaskFileTree
@@ -313,12 +348,12 @@ export function TaskFileBrowser({
           displayName={displayName}
           expandedIds={treeExpandedIds}
           nodes={result.nodes}
-          canDelete={canDelete} onAction={onAction}
+          canDelete={canDelete} canEdit={canEdit} onAction={onAction}
           onExpandedChange={expand}
           onSelect={(id, trigger) => {
             const file = visible.find((node) => node.id === id)
             chooseDirectory(file?.parentId ?? null)
-            if (trigger) onOpen(id, trigger)
+            if (trigger) openFile(id, trigger)
           }}
           selectedId={directory?.id ?? null}
         />

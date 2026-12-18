@@ -74,7 +74,7 @@ test("正文冲突或无效建议保持待处理，已忽略和有异议的建�
   assert.equal(run(state), state);
 });
 
-test("同批不同段落更新可以衔接，同一旧段落的冲突建议不会覆盖先前更新", () => {
+test("同批不同段落共用一次自动更新，同段冲突时整份保留待确认", () => {
   const state = createState();
   const team = state.teams[0];
   team.responsibilityAutoUpdate = true;
@@ -86,9 +86,13 @@ test("同批不同段落更新可以衔接，同一旧段落的冲突建议不�
     description: `更新 ${index}`,
     proposal: { operation: "update", baseRevisionId: "旧版本", target: { paragraphIndex, expectedText: paragraphIndex ? "第二项" : "第一项" } },
   }));
+  assert.equal(run(state), state);
+  assert.ok(team.observedClaims.every(item => item.reviewState === "active"));
+  team.observedClaims.pop();
   const next = run(state).teams[0];
   assert.equal(next.responsibilityDocument.content, "更新 0\n\n更新 1");
-  assert.deepEqual(next.observedClaims.map((item) => item.reviewState), ["accepted", "accepted", "active"]);
+  assert.deepEqual(next.observedClaims.map((item) => item.reviewState), ["accepted", "accepted"]);
+  assert.ok(next.observedClaims.every(item => item.changeHistory?.at(-1)?.resultRevisionId === next.responsibilityDocument.revisionId));
 });
 
 test("重复新增只处理建议，不改正文版本", () => {

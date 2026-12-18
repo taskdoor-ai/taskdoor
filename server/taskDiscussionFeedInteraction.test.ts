@@ -91,6 +91,67 @@ test("讨论范围与关键词叠加，筛选外原文可恢复定位且回复�
   assert.equal(composer(tree).props.draftKey, `feed-test:reply:${nested.id}`);
 });
 
+test("筛掉回复对象后移至底部并显示顶行极轻提示，不抢焦点或泄露原文", async () => {
+  for (const query of ["other-root", "00"]) {
+    let step = 0;
+    const posts: unknown[][] = [];
+    const { tree, html } = capture(() => TaskDiscussion({ ...props, onPost: (...args) => { posts.push(args); } }), node => {
+      const tools = elements(node, item => item.props.onQueryChange)[0];
+      if (step === 0) { step++; row(node, nested.id).props.onReply(nested); }
+      else if (step === 1) { step++; assert.equal(composer(node).props.autoFocus, true); tools.props.onQueryChange(query); }
+    });
+    assert.deepEqual(rowIds(tree), query === "00" ? [] : [otherRoot.id]);
+    const input = composer(tree);
+    assert.equal(input.props.autoFocus, false, "筛选结果变化重新挂载时不抢走焦点");
+    assert.equal(input.props.draftKey, "feed-test:reply:nested");
+    assert.equal(typeof input.props.onCancel, "function");
+    assert.match(html, /class="discussion-composer-reply-context"[^>]*>[\s\S]*回复[\s\S]*林洁[\s\S]*原消息已隐藏/);
+    assert.doesNotMatch(html, /nested 的内容|定位原消息/);
+    const bottom = elements(tree, item => item.props.className === "task-discussion-compose-content")[0];
+    assert.equal(bottom.props.children, input, "与默认底部输入使用相同容器");
+    assert.equal(input.props.actionLabel, "回复");
+    assert.equal(elements(tree, item => item.type === DiscussionComposer).length, 1);
+    await input.props.onSubmit(draft);
+    assert.deepEqual(posts, [[draft, nested.id]]);
+  }
+});
+
+test("清空搜索或改为匹配词后，回复自动回到原消息下方并隐藏顶行提示", () => {
+  for (const nextQuery of ["", "nested"]) {
+    let step = 0;
+    const { tree } = capture(() => TaskDiscussion(props), node => {
+      const tools = elements(node, item => item.props.onQueryChange)[0];
+      if (step === 0) { step++; row(node, nested.id).props.onReply(nested); }
+      else if (step === 1) { step++; tools.props.onQueryChange("00"); }
+      else if (step === 2) { step++; tools.props.onQueryChange(nextQuery); }
+    });
+    assert.equal(composer(tree).props.autoFocus, false);
+    assert.equal(composer(tree).props.draftKey, "feed-test:reply:nested");
+    assert.equal(composer(tree).props.header, undefined);
+    assert.equal(elements(row(tree, nested.id).props.children, item => item.type === DiscussionComposer).length, 1);
+  }
+});
+
+test("原消息只有附件时不泄露附件名，失去访问时隐藏顶行提示并阻止误发", async () => {
+  const fileOnly = message("file-only", 6, { message: "", file: "待签字清单.pdf" });
+  for (const readable of [true, false]) {
+    let step = 0;
+    const records = [...activities, fileOnly];
+    const { tree, html } = capture(() => TaskDiscussion({ ...props, activities: records, readable: step < 2 || readable }), node => {
+      if (step === 0) { step++; row(node, fileOnly.id).props.onReply(fileOnly); }
+      else if (step === 1) { step++; elements(node, item => item.props.onQueryChange)[0].props.onQueryChange("00"); }
+    });
+    assert.equal(composer(tree).props.disabled, !readable);
+    assert.doesNotMatch(html, /待签字清单.pdf|定位原消息/);
+    if (readable) {
+      assert.match(html, /class="discussion-composer-reply-context"[^>]*>[\s\S]*陈默[\s\S]*原消息已隐藏/);
+    } else {
+      assert.doesNotMatch(html, /discussion-composer-reply-context/);
+      await assert.rejects(composer(tree).props.onSubmit(draft), /回复原文不可用/);
+    }
+  }
+});
+
 test("讨论时间支持两次激活切换完整时间与相对时间，未知时间不补造", async () => {
   const { DiscussionTimestamp } = await import("../src/features/tasks/discussion/components/DiscussionTimestamp.tsx");
   const now = Date.parse("2026-11-20T09:00:00Z");

@@ -4,13 +4,13 @@ import { canEditTeamInformation, canEditTeamAppearance } from "@/features/member
 import { TeamMemberActions, TeamOwnershipSettings } from "@/features/members/components/TeamLifecycle";
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { mockTeamName, mockPersonName } from "@/ai/mock/i18n/mockContent";
-import { settingsMockText } from "@/ai/mock/i18n/settingsMock";
+import { responsibilityMockText, settingsMockText } from "@/ai/mock/i18n/settingsMock";
 import { useModuleCopy } from "@/shared/i18n/module-messages";
 import { currentWorkspaceUserId } from "@/shared/lib/workspace-session";
 import { formatLegacyDateLabel } from "@/shared/lib/date-time";
-import { ArrowRight, ChevronDown, Copy, EyeOff, FileCheck2, Mail, Pencil, Plus, RefreshCw, Search, Sparkles, UserPlus, X } from "lucide-react";
+import { Copy, Mail, Pencil, RefreshCw, Search, UserPlus, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { getTeamInviteLink, savePersonalCenterState, type PersonalCenterState, type ResponsibilityClaim, type ResponsibilityDocument, type TeamAccessRole, type TeamMembership } from "@/ai/mock/data/memberProfiles";
+import { getTeamInviteLink, loadPersonalCenterState, savePersonalCenterState, type PersonalCenterState, type ResponsibilityDocument, type TeamAccessRole, type TeamMembership, type TeamResponsibilityProfile } from "@/ai/mock/data/memberProfiles";
 import type { Member } from "@/features/members/components/MemberSelector";
 import { PersonAvatar, PersonName } from "@/shared/ui/PersonAvatar";
 import { Button } from "@/shared/ui/button";
@@ -20,11 +20,9 @@ import { Input, Textarea } from "@/shared/ui/input";
 import { Select as TeamSelect, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { TeamLogo } from "@/shared/ui/TeamLogo";
 import { useMemberInvitations } from "@/features/members/components/MemberInvitations";
-import { applyResponsibilityProposal, rebaseResponsibilityUpdateProposal, splitResponsibilityContent } from "@/ai/mock/lib/responsibilityProposals";
+import { prepareResponsibilityUpdate, resolveResponsibilityUpdate, responsibilityReviewMatches, responsibilitySnapshotMatches } from "@/ai/mock/lib/responsibilityProposals";
 import { resolveTeamMemberResponsibility, updateTeamMemberResponsibility } from "@/features/members/lib/team-member-responsibility";
 import "@/shared/styles/personal-center.css";
-
-const toResponsibilityParagraphs = splitResponsibilityContent;
 
 type TeamContextProps = {
   activeTeamId: string;
@@ -220,25 +218,22 @@ export function TeamMembersPanel({ activeTeamId, members, onStateChange, state }
   </section>;
 }
 
-export function PersonalResponsibilityPanel({ activeTeamId, onActiveTeamChange, onDirtyChange, onOpenEvidence, onRequestContextChange, onStateChange, state }: { activeTeamId: string; onActiveTeamChange: (teamId: string) => void; onDirtyChange: (dirty: boolean) => void; onOpenEvidence: (taskId: string) => void; onRequestContextChange: (action: () => void) => void; onStateChange: (state: PersonalCenterState) => void; state: PersonalCenterState }) {
+export function PersonalResponsibilityPanel({ activeTeamId, onActiveTeamChange, onDirtyChange, onRequestContextChange, onStateChange, state }: { activeTeamId: string; onActiveTeamChange: (teamId: string) => void; onDirtyChange: (dirty: boolean) => void; onRequestContextChange: (action: () => void) => void; onStateChange: (state: PersonalCenterState) => void; state: PersonalCenterState }) {
   const m = useModuleCopy();
   const { locale } = useI18n();
   const selectedTeam = useMemo(() => state.teams.find((team) => team.id === activeTeamId) ?? state.teams[0], [activeTeamId, state.teams]);
   const [responsibilityDraft, setResponsibilityDraft] = useState(selectedTeam.responsibilityDocument.content);
   const [draftSnapshot, setDraftSnapshot] = useState({ content: selectedTeam.responsibilityDocument.content, revisionId: selectedTeam.responsibilityDocument.revisionId });
-  const [proposalErrors, setProposalErrors] = useState<Record<string, string>>({});
-  const pendingClaims = useMemo(() => selectedTeam.observedClaims.filter((claim) => !claim.reviewState || claim.reviewState === "active"), [selectedTeam.observedClaims]);
   const responsibilityDirty = responsibilityDraft !== draftSnapshot.content;
 
+  const draftTeam = useRef(selectedTeam.id);
   useEffect(() => {
-    setProposalErrors({});
-  }, [pendingClaims, selectedTeam.id]);
-
-  useEffect(() => {
+    if (draftTeam.current === selectedTeam.id && responsibilityDirty) return;
+    draftTeam.current = selectedTeam.id;
     setResponsibilityDraft(selectedTeam.responsibilityDocument.content);
     setDraftSnapshot({ content: selectedTeam.responsibilityDocument.content, revisionId: selectedTeam.responsibilityDocument.revisionId });
     onDirtyChange(false);
-  }, [onDirtyChange, selectedTeam.id, selectedTeam.responsibilityDocument.content, selectedTeam.responsibilityDocument.revisionId]);
+  }, [onDirtyChange, responsibilityDirty, selectedTeam.id, selectedTeam.responsibilityDocument.content, selectedTeam.responsibilityDocument.revisionId]);
 
   const commit = (next: PersonalCenterState, message: string) => {
     if (!savePersonalCenterState(next)) {
@@ -256,8 +251,25 @@ export function PersonalResponsibilityPanel({ activeTeamId, onActiveTeamChange, 
     onDirtyChange(false);
   };
 
+  const readCurrentState = (snapshot: Pick<ResponsibilityDocument, "content" | "revisionId">) => {
+    const latest = loadPersonalCenterState();
+    const current = latest.teams.find(team => team.id === selectedTeam.id);
+    if (latest.profile.email !== state.profile.email || !current) {
+      toast.error(m("couldNotSaveYourCurrentContentIs"));
+      return;
+    }
+    if (!responsibilitySnapshotMatches(current, snapshot)) {
+      onStateChange(latest);
+      toast.error(m(!responsibilityDirty ? "responsibilityReviewChanged" : "responsibilitiesHaveChangedCancelYourChangesAnd"));
+      return;
+    }
+    return latest;
+  };
+
   const changeAutoUpdate = (enabled: boolean) => {
-    const next = { ...state, teams: state.teams.map((team) => team.id === selectedTeam.id ? { ...team, responsibilityAutoUpdate: enabled } : team) };
+    const latest = readCurrentState(selectedTeam.responsibilityDocument);
+    if (!latest) return;
+    const next = { ...latest, teams: latest.teams.map((team) => team.id === selectedTeam.id ? { ...team, responsibilityAutoUpdate: enabled } : team) };
     commit(next, enabled ? m('automaticUpdatesEnabled') : m('automaticUpdatesDisabled'));
   };
 
@@ -268,22 +280,18 @@ export function PersonalResponsibilityPanel({ activeTeamId, onActiveTeamChange, 
 
   const saveResponsibilityDocument = () => {
     if (!responsibilityDirty) return;
-    const targetStillMatches = selectedTeam.responsibilityDocument.revisionId === draftSnapshot.revisionId
-      && selectedTeam.responsibilityDocument.content === draftSnapshot.content;
-    if (!targetStillMatches) {
-      toast.error(m('responsibilitiesHaveChangedCancelYourChangesAnd'));
-      return;
-    }
+    const latest = readCurrentState(draftSnapshot);
+    if (!latest) return;
     const content = responsibilityDraft.trim();
     const revisionId = `RESP-${selectedTeam.id.toUpperCase()}-${Date.now()}`;
     const next = {
-      ...state,
-      teams: state.teams.map((team) => team.id !== selectedTeam.id ? team : {
+      ...latest,
+      teams: latest.teams.map((team) => team.id !== selectedTeam.id ? team : {
         ...team,
         responsibilityDocument: {
           content,
           updatedAt: "刚刚",
-          updatedBy: state.profile.name,
+          updatedBy: latest.profile.name,
           revisionId,
         },
       }),
@@ -305,84 +313,32 @@ export function PersonalResponsibilityPanel({ activeTeamId, onActiveTeamChange, 
     if (teamId === selectedTeam.id) return;
     onRequestContextChange(() => {
       resetResponsibilityDraft();
-      setProposalErrors({});
       onActiveTeamChange(teamId);
     });
   };
 
-  const resolveSuggestion = (claim: ResponsibilityClaim, decision: "accepted" | "hidden") => {
+  const resolveSuggestion = (decision: "accepted" | "hidden") => {
     if (decision === "accepted" && responsibilityDirty) {
-      toast.info(m('saveOrCancelYourResponsibilityChangesFirst'));
+      toast.info(m("saveOrCancelYourResponsibilityChangesFirst"));
       return;
     }
-    const appliedText = claim.description.trim();
-    const application = decision === "accepted" ? applyResponsibilityProposal(selectedTeam.responsibilityDocument, claim, appliedText) : null;
-    if (application && (application.status === "conflict" || application.status === "invalid")) {
-      setProposalErrors((current) => ({ ...current, [claim.id]: application.message }));
-      window.setTimeout(() => document.getElementById(`responsibility-proposal-${claim.id}-message`)?.focus({ preventScroll: true }), 80);
+    const latest = readCurrentState(selectedTeam.responsibilityDocument);
+    if (!latest) return;
+    const current = latest.teams.find(team => team.id === selectedTeam.id);
+    if (!current) return;
+    const updated = resolveResponsibilityUpdate(current, selectedTeam, decision, latest.profile.name, new Date().toISOString());
+    if (!updated) {
+      onStateChange(latest);
+      toast.info(m("responsibilityReviewChanged"));
       return;
     }
-    const nextPendingClaim = pendingClaims.find((item) => item.id !== claim.id);
-    const documentChanged = application?.status === "applied";
-    const nextRevisionId = documentChanged ? `RESP-${selectedTeam.id.toUpperCase()}-${Date.now()}` : selectedTeam.responsibilityDocument.revisionId;
-    const nextContent = application?.content ?? selectedTeam.responsibilityDocument.content;
-    const nextParagraphs = toResponsibilityParagraphs(nextContent);
-    const next = {
-      ...state,
-      teams: state.teams.map((team) => team.id !== selectedTeam.id ? team : {
-        ...team,
-        responsibilityDocument: documentChanged ? {
-          content: nextContent,
-          updatedAt: "刚刚",
-          updatedBy: state.profile.name,
-          revisionId: nextRevisionId,
-        } : team.responsibilityDocument,
-        observedClaims: team.observedClaims.map((item) => {
-          if (item.id === claim.id) return {
-            ...item,
-            reviewState: decision,
-            updatedAt: "刚刚",
-            changeHistory: [...(item.changeHistory ?? []), {
-              id: `CS-SELF-${Date.now()}`,
-              actor: state.profile.name,
-              action: decision,
-              at: "刚刚",
-              ...(decision === "accepted" ? {
-                appliedText,
-                ...(application && "previousText" in application && application.previousText ? { previousText: application.previousText } : {}),
-                resultRevisionId: nextRevisionId,
-              } : {}),
-            }],
-          };
-          if (!documentChanged || item.reviewState && item.reviewState !== "active" || item.proposal?.operation !== "update" || item.proposal.baseRevisionId !== team.responsibilityDocument.revisionId) return item;
-          const target = item.proposal.target;
-          if (application?.resultIndex === target.paragraphIndex || nextParagraphs[target.paragraphIndex] !== target.expectedText) return item;
-          return { ...item, proposal: { ...item.proposal, baseRevisionId: nextRevisionId } };
-        }),
-      }),
-    };
-    const message = decision === "accepted"
-      ? application?.status === "duplicate" ? m('noContentChangesThePendingSuggestionHas') : claim.proposal?.operation === "update" ? m('responsibilitiesUpdated') : m('responsibilityAdded')
-      : m('responsibilitySuggestionIgnored');
+    const next = { ...latest, teams: latest.teams.map(team => team.id === current.id ? updated : team) };
+    const message = decision === "hidden" ? m("responsibilitySuggestionIgnored")
+      : updated.responsibilityDocument === current.responsibilityDocument ? m("noContentChangesThePendingSuggestionHas")
+      : m("responsibilitiesUpdated");
     if (commit(next, message)) {
-      setProposalErrors((current) => {
-        const { [claim.id]: _removed, ...rest } = current;
-        return rest;
-      });
-      window.setTimeout(() => {
-        const focusTarget = nextPendingClaim
-          ? document.getElementById("responsibility-ai-suggestions-trigger") ?? document.getElementById(`responsibility-proposal-${nextPendingClaim.id}-apply`) ?? document.getElementById(`responsibility-proposal-${nextPendingClaim.id}-ignore`)
-          : document.getElementById("responsibility-document-editor");
-        focusTarget?.focus({ preventScroll: true });
-      }, 80);
+      window.requestAnimationFrame(() => document.getElementById("responsibility-document-editor")?.focus({ preventScroll: true }));
     }
-  };
-
-  const viewEvidence = (taskId: string) => {
-    onRequestContextChange(() => {
-      resetResponsibilityDraft();
-      onOpenEvidence(taskId);
-    });
   };
 
   return <div className="personal-responsibility-panel">
@@ -404,7 +360,9 @@ export function PersonalResponsibilityPanel({ activeTeamId, onActiveTeamChange, 
 
       <div className="personal-responsibility-workspace">
         <article aria-label={m('responsibilityDescription')} className="responsibility-document">
-          <ResponsibilityStatementList autoUpdate={selectedTeam.responsibilityAutoUpdate === true} claims={pendingClaims} dirty={responsibilityDirty} document={selectedTeam.responsibilityDocument} draft={responsibilityDraft} errors={proposalErrors} key={selectedTeam.id} onAutoUpdateChange={changeAutoUpdate} onCancel={cancelResponsibilityEdit} onChangeDraft={changeResponsibilityDraft} onResolve={resolveSuggestion} onSave={saveResponsibilityDocument} onViewEvidence={viewEvidence} />
+          <ResponsibilityStatementList key={selectedTeam.id} team={selectedTeam} draft={responsibilityDraft} dirty={responsibilityDirty}
+            onAutoUpdateChange={changeAutoUpdate} onCancel={cancelResponsibilityEdit} onChangeDraft={changeResponsibilityDraft}
+            onResolve={resolveSuggestion} onSave={saveResponsibilityDocument} />
         </article>
       </div>
     </section>
@@ -412,28 +370,84 @@ export function PersonalResponsibilityPanel({ activeTeamId, onActiveTeamChange, 
   </div>;
 }
 
-function ResponsibilityStatementList({ autoUpdate, claims, dirty, document, draft, errors, onAutoUpdateChange, onCancel, onChangeDraft, onResolve, onSave, onViewEvidence }: { autoUpdate: boolean; claims: ResponsibilityClaim[]; dirty: boolean; document: ResponsibilityDocument; draft: string; errors: Record<string, string>; onAutoUpdateChange: (enabled: boolean) => void; onCancel: () => void; onChangeDraft: (value: string) => void; onResolve: (claim: ResponsibilityClaim, decision: "accepted" | "hidden") => void; onSave: () => void; onViewEvidence: (taskId: string) => void }) {
+type ResponsibilityEditorProps = {
+  team: TeamResponsibilityProfile;
+  draft: string;
+  dirty: boolean;
+  onAutoUpdateChange: (enabled: boolean) => void;
+  onCancel: () => void;
+  onChangeDraft: (value: string) => void;
+  onResolve: (decision: "accepted" | "hidden") => void;
+  onSave: () => void;
+};
+
+function ResponsibilityStatementList({ team, dirty, draft, onAutoUpdateChange, onCancel, onChangeDraft, onResolve, onSave }: ResponsibilityEditorProps) {
+  const { responsibilityDocument: document, responsibilityAutoUpdate: autoUpdate = false } = team;
+  const review = useMemo(() => prepareResponsibilityUpdate(team), [team]);
+  const hasSuggestions = team.observedClaims.some(item => !item.reviewState || item.reviewState === "active");
+  const hasActionableReview = hasSuggestions && (review.status !== "pending" || review.changed);
+  const panel = useRef<HTMLDivElement>(null);
   const m = useModuleCopy();
   const { locale } = useI18n();
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
-  const paragraphs = toResponsibilityParagraphs(document.content);
-  const currentClaims = claims.map((claim) => rebaseResponsibilityUpdateProposal(document, claim));
+  const expanded = suggestionsOpen && hasActionableReview;
+  useEffect(() => {
+    if (expanded) panel.current?.scrollIntoView({ block: "nearest" });
+    if (!hasActionableReview) setSuggestionsOpen(false);
+  }, [expanded, hasActionableReview]);
+  const [analyzing, setAnalyzing] = useState(false);
+  const reviewFrame = useRef<number | null>(null);
+  // The editor is keyed by team. A result must not follow the user to another team or panel.
+  useEffect(() => () => {
+    if (reviewFrame.current !== null) window.cancelAnimationFrame(reviewFrame.current);
+  }, []);
 
-  return <div className="responsibility-document-copy">
+  const analyzeResponsibilities = () => {
+    if (reviewFrame.current !== null) return;
+    if (dirty) {
+      toast.info(m("saveOrCancelYourResponsibilityChangesFirst"));
+      return;
+    }
+    setAnalyzing(true);
+    reviewFrame.current = window.requestAnimationFrame(() => {
+      try {
+        const current = loadPersonalCenterState().teams.find(item => item.id === team.id);
+        if (!current || !responsibilityReviewMatches(current, team)) {
+          toast.info(m("responsibilityAnalysisChanged"));
+          return;
+        }
+        if (hasActionableReview) {
+          setSuggestionsOpen(true);
+          if (expanded) panel.current?.scrollIntoView({ block: "nearest" });
+        }
+        if (review.status === "pending" && review.changed) {
+          toast.success(m("responsibilityAnalysisPending"));
+        } else if (review.status === "clear" || (review.status === "pending" && !review.changed)) {
+          toast.success(m("responsibilityAnalysisClear"));
+        } else {
+          toast.info(m(review.status === "stale" ? "responsibilityAnalysisStale" : "responsibilityAnalysisInsufficient"));
+        }
+      } catch {
+        toast.error(m("responsibilityAnalysisFailed"));
+      } finally {
+        reviewFrame.current = null;
+        setAnalyzing(false);
+      }
+    });
+  };
+
+  return <div className="responsibility-document-copy" data-review-open={expanded}>
     <div className="responsibility-document-editor">
       <div className="responsibility-document-editor-head">
         <label htmlFor="responsibility-document-editor">{m('responsibilityDescription')}</label>
-        <div className="responsibility-document-editor-tools">
-          <label className="responsibility-auto-update" htmlFor="responsibility-auto-update" title={m('whenEnabledAiResponsibilitySuggestionsForThe')}>
-            <span>{m('automaticUpdates')}</span>
-            <input aria-describedby="responsibility-auto-update-description" checked={autoUpdate} className="sr-only" id="responsibility-auto-update" onChange={(event) => onAutoUpdateChange(event.target.checked)} role="switch" type="checkbox" />
-            <span aria-hidden="true" data-slot="switch-track" />
-          </label>
-          {currentClaims.length ? <Button aria-controls="responsibility-ai-suggestions" aria-expanded={suggestionsOpen} aria-label={suggestionsOpen ? m('hideAiSuggestions') : m('viewAiSuggestions')} className="responsibility-update-trigger" id="responsibility-ai-suggestions-trigger" onClick={() => setSuggestionsOpen((open) => !open)} size="sm" type="button" variant="outline"><Sparkles aria-hidden="true" data-icon="inline-start" /><span>{m('aiSuggestions')}</span></Button> : null}
-        </div>
+        <label className="responsibility-auto-update" htmlFor="responsibility-auto-update" title={m('whenEnabledAiResponsibilitySuggestionsForThe')}>
+          <span>{m('automaticUpdates')}</span>
+          <input aria-describedby="responsibility-auto-update-description" checked={autoUpdate} className="sr-only" id="responsibility-auto-update" onChange={(event) => onAutoUpdateChange(event.target.checked)} role="switch" type="checkbox" />
+          <span aria-hidden="true" data-slot="switch-track" />
+        </label>
       </div>
       <p className="sr-only" id="responsibility-auto-update-description">{m('whenEnabledAiResponsibilitySuggestionsForThe')}</p>
-      <Textarea aria-label={m('responsibilityDescription')} id="responsibility-document-editor" onChange={(event) => onChangeDraft(event.target.value)} placeholder={m('describeYourResponsibilitiesInTheCurrentTeam')} rows={8} value={settingsMockText(locale, document.revisionId, draft)} variant="responsibility" />
+      <Textarea aria-label={m('responsibilityDescription')} id="responsibility-document-editor" onChange={(event) => onChangeDraft(event.target.value)} placeholder={m('describeYourResponsibilitiesInTheCurrentTeam')} rows={expanded ? 4 : 8} value={dirty ? draft : responsibilityMockText(locale, team)} variant="responsibility" />
       <div className="responsibility-document-editor-footer">
         <span title={formatLegacyDateLabel(document.updatedAt, locale, { year: "always" })}>{m("lastUpdated", { name: mockPersonName(locale, document.updatedBy, document.updatedBy), time: formatLegacyDateLabel(document.updatedAt, locale) })}</span>
         <div className="responsibility-document-editor-actions">
@@ -441,83 +455,24 @@ function ResponsibilityStatementList({ autoUpdate, claims, dirty, document, draf
           <Button disabled={!dirty} onClick={onSave} size="sm" type="button">{m('save')}</Button>
         </div>
       </div>
-      {autoUpdate && (dirty || currentClaims.length > 0) ? <p className="responsibility-auto-update-status" role="status">{dirty ? m('editingInProgressAutomaticUpdatesResumeAfter') : m('suggestionsThatCouldNotBeAppliedAutomatically')}</p> : null}
+      <Button aria-busy={analyzing} className="justify-self-start" disabled={analyzing || dirty} onClick={analyzeResponsibilities} title={dirty ? m("saveOrCancelYourResponsibilityChangesFirst") : undefined} size="sm" type="button" variant="inference">
+        <RefreshCw aria-hidden="true" className={analyzing ? "animate-spin motion-reduce:animate-none" : undefined} data-icon="inline-start" />
+        {analyzing ? m("responsibilityAnalyzing") : m("analyzeResponsibilities")}
+      </Button>
+      {autoUpdate && (dirty || (hasActionableReview && !expanded)) ? <p className="responsibility-auto-update-status" role="status">{dirty ? m('editingInProgressAutomaticUpdatesResumeAfter') : m('suggestionsThatCouldNotBeAppliedAutomatically')}</p> : null}
     </div>
-    {suggestionsOpen && currentClaims.length ? <ul aria-label={m('aiResponsibilitySuggestions')} className="responsibility-suggestion-list" id="responsibility-ai-suggestions">
-      {currentClaims.map((claim) => {
-        const proposal = claim.proposal;
-        if (proposal?.operation === "add") return <ResponsibilityAddRow actionsDisabled={dirty} claim={claim} error={errors[claim.id]} key={claim.id} onResolve={onResolve} onViewEvidence={onViewEvidence} />;
-        const targetText = proposal?.operation === "update" ? paragraphs[proposal.target.paragraphIndex] : undefined;
-        const isCurrentTarget = proposal?.operation === "update" && proposal.baseRevisionId === document.revisionId && targetText === proposal.target.expectedText;
-        if (isCurrentTarget) return <li className="responsibility-suggestion-item" key={claim.id}><ResponsibilityUpdatePanel actionsDisabled={dirty} claim={claim} error={errors[claim.id]} onResolve={onResolve} onViewEvidence={onViewEvidence} targetText={targetText} /></li>;
-        const conflict = !proposal ? m('thisSuggestionHasNoOperationTypeIgnore') : m('theOriginalResponsibilityHasChangedIgnoreThis');
-        return <ResponsibilityConflictRow claim={claim} error={errors[claim.id] || conflict} key={claim.id} onResolve={onResolve} onViewEvidence={onViewEvidence} />;
-      })}
-    </ul> : null}
-  </div>;
-}
-
-function ResponsibilityUpdatePanel({ actionsDisabled, claim, error, onResolve, onViewEvidence, targetText }: { actionsDisabled: boolean; claim: ResponsibilityClaim; error?: string; onResolve: (claim: ResponsibilityClaim, decision: "accepted" | "hidden") => void; onViewEvidence: (taskId: string) => void; targetText: string }) {
-  const m = useModuleCopy();
-  const { locale } = useI18n();
-  const messageId = error ? `responsibility-proposal-${claim.id}-message` : undefined;
-  return <div aria-label={m("updateContent", { text: targetText })} className="responsibility-update-panel" id={`responsibility-update-panel-${claim.id}`} role="region">
-    <div className="responsibility-update-copy"><small>{m('suggestedUpdate')}</small><p>{settingsMockText(locale, claim.id, claim.description)}</p></div>
-    {error ? <p className="responsibility-proposal-message" id={messageId} role="alert" tabIndex={-1}>{error}</p> : null}
-    <div className="responsibility-proposal-footer">
-      <ResponsibilityEvidenceDisclosure claim={claim} label={m("updateEvidence", { text: targetText })} onViewEvidence={onViewEvidence} />
-      <div className="responsibility-proposal-actions"><Button id={`responsibility-proposal-${claim.id}-ignore`} onClick={() => onResolve(claim, "hidden")} size="sm" type="button" variant="ghost"><EyeOff data-icon="inline-start" />{m('ignore')}</Button><Button disabled={actionsDisabled || !claim.description.trim()} id={`responsibility-proposal-${claim.id}-apply`} onClick={() => onResolve(claim, "accepted")} size="sm" title={actionsDisabled ? m('saveOrCancelYourResponsibilityChangesFirst2') : undefined} type="button">{m('update')}</Button></div>
-    </div>
-  </div>;
-}
-
-function ResponsibilityAddRow({ actionsDisabled, claim, error, onResolve, onViewEvidence }: { actionsDisabled: boolean; claim: ResponsibilityClaim; error?: string; onResolve: (claim: ResponsibilityClaim, decision: "accepted" | "hidden") => void; onViewEvidence: (taskId: string) => void }) {
-  const m = useModuleCopy();
-  const { locale } = useI18n();
-  const messageId = error ? `responsibility-proposal-${claim.id}-message` : undefined;
-  return <li className="responsibility-add-row">
-    <span aria-hidden="true" className="responsibility-statement-marker is-proposed" />
-    <details className="responsibility-add-details">
-      <summary aria-label={m("newEvidence", { text: settingsMockText(locale, claim.id, claim.description) })}>
-        <span className="responsibility-add-text">{settingsMockText(locale, claim.id, claim.description)}</span>
-        <span className="responsibility-add-evidence-cue"><FileCheck2 aria-hidden="true" /><span>{m("evidenceCount", { count: claim.evidence?.length ?? 0 })}</span><ChevronDown aria-hidden="true" /></span>
-      </summary>
-      <div className="responsibility-add-evidence">
-        <ResponsibilityEvidenceList claim={claim} label={m("newEvidence", { text: settingsMockText(locale, claim.id, claim.description) })} onOpenEvidence={onViewEvidence} />
-        <Button id={`responsibility-proposal-${claim.id}-ignore`} onClick={() => onResolve(claim, "hidden")} size="sm" type="button" variant="ghost"><EyeOff data-icon="inline-start" />{m('ignore')}</Button>
+    {expanded && <div ref={panel} aria-label={m("responsibilityReview")} role="region" className="responsibility-update-panel">
+      {review.status === "pending" && review.changed && <div className="responsibility-suggestion-heading">{m("suggestedUpdate")}</div>}
+      {review.status === "pending" && review.changed
+        ? <div className="responsibility-update-copy">
+            {responsibilityMockText(locale, team, review.content).split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+          </div>
+        : <p className="responsibility-proposal-message" role="status">{m(review.status === "stale" ? "responsibilityAnalysisStale" : "responsibilityAnalysisInsufficient")}</p>}
+      <div className="responsibility-proposal-actions">
+        <Button onClick={() => onResolve("hidden")} size="sm" type="button" variant="ghost">{m("ignore")}</Button>
+        {review.status === "pending" && review.changed && <Button disabled={dirty} onClick={() => onResolve("accepted")} size="sm" type="button"
+          title={dirty ? m("saveOrCancelYourResponsibilityChangesFirst") : undefined}>{m("confirmResponsibilityUpdate")}</Button>}
       </div>
-    </details>
-    <Button aria-describedby={messageId} aria-label={m("addResponsibility", { text: settingsMockText(locale, claim.id, claim.description) })} className="responsibility-add-action" disabled={actionsDisabled || !claim.description.trim()} id={`responsibility-proposal-${claim.id}-apply`} onClick={() => onResolve(claim, "accepted")} size="icon-sm" title={actionsDisabled ? m('saveOrCancelYourResponsibilityChangesFirst2') : m('addThisResponsibility')} type="button" variant="ghost"><Plus aria-hidden="true" /></Button>
-    {error ? <p className="responsibility-proposal-message" id={messageId} role="alert" tabIndex={-1}>{error}</p> : null}
-  </li>;
-}
-
-function ResponsibilityConflictRow({ claim, error, onResolve, onViewEvidence }: { claim: ResponsibilityClaim; error: string; onResolve: (claim: ResponsibilityClaim, decision: "accepted" | "hidden") => void; onViewEvidence: (taskId: string) => void }) {
-  const m = useModuleCopy();
-  const { locale } = useI18n();
-  return <li className="responsibility-conflict-row">
-    <span aria-hidden="true" className="responsibility-statement-marker is-conflict" />
-    <div>
-      <p>{settingsMockText(locale, claim.id, claim.description)}</p>
-      <p className="responsibility-proposal-message" id={`responsibility-proposal-${claim.id}-message`} role="status" tabIndex={-1}>{error}</p>
-      <div className="responsibility-proposal-footer">
-        <ResponsibilityEvidenceDisclosure claim={claim} label={m('evidenceForTheBlockedResponsibilityUpdate')} onViewEvidence={onViewEvidence} />
-        <Button id={`responsibility-proposal-${claim.id}-ignore`} onClick={() => onResolve(claim, "hidden")} size="sm" type="button" variant="ghost"><EyeOff data-icon="inline-start" />{m('ignore')}</Button>
-      </div>
-    </div>
-  </li>;
-}
-
-function ResponsibilityEvidenceDisclosure({ claim, label, onViewEvidence }: { claim: ResponsibilityClaim; label: string; onViewEvidence: (taskId: string) => void }) {
-  const m = useModuleCopy();
-  return <details className="responsibility-proposal-evidence">
-    <summary><FileCheck2 aria-hidden="true" /><span className="responsibility-evidence-show">{m('viewEvidence')}</span><span className="responsibility-evidence-hide">{m('hideEvidence')}</span><span>({claim.evidence?.length ?? 0})</span><ChevronDown aria-hidden="true" /></summary>
-    <ResponsibilityEvidenceList claim={claim} label={label} onOpenEvidence={onViewEvidence} />
-  </details>;
-}
-
-function ResponsibilityEvidenceList({ claim, label, onOpenEvidence }: { claim: ResponsibilityClaim; label: string; onOpenEvidence: (taskId: string) => void }) {
-  const m = useModuleCopy();
-  const { locale } = useI18n();
-  return claim.evidence?.length ? <ul aria-label={label}>{claim.evidence.map((evidence) => <li className="responsibility-evidence-row" key={evidence.id}><span className="responsibility-evidence-summary"><span aria-hidden="true" className="responsibility-evidence-bullet" /><span><strong>{settingsMockText(locale, evidence.id, evidence.label)}</strong><small>{settingsMockText(locale, evidence.id, evidence.meta)}</small></span></span>{evidence.taskId ? <Button aria-label={m("viewEvidenceTitle", { text: settingsMockText(locale, evidence.id, evidence.label) })} onClick={() => onOpenEvidence(evidence.taskId!)} size="sm" type="button" variant="link">{m('view')}<ArrowRight aria-hidden="true" /></Button> : null}</li>)}</ul> : <p>{m('noEvidenceIsAvailable')}</p>;
+    </div>}
+  </div>;
 }

@@ -178,7 +178,7 @@ export function TaskWorkspaceList({ projection, currentUserId, filters: sourceFi
   useEffect(() => { if (rowsRef.current) rowsRef.current.scrollTop = 0; }, [query, filterKey]);
   const hierarchyScope = teamId ?? projection.allTasks[0]?.teamId ?? "default";
   const [hierarchyExpansion, setHierarchyExpansion] = useState<TaskHierarchyExpansion>({});
-  const hierarchy = useMemo(() => buildTaskListHierarchy(projection.allTasks, projection.visibleTasks, { sort: filters.sort }), [projection.allTasks, projection.visibleTasks, filters.sort]);
+  const hierarchy = useMemo(() => buildTaskListHierarchy(projection.allTasks, projection.visibleTasks, { sort: filters.sort, numberMatchId: projection.numberMatchId }), [projection.allTasks, projection.visibleTasks, filters.sort, projection.numberMatchId]);
   const hierarchyQueryKey = JSON.stringify(["collapsed-default", hierarchyScope, currentUserId, query, Object.fromEntries(Object.entries(filters).filter(([key]) => key !== "sort" && key !== "listView"))]);
   const visibleOrder = (hierarchyMode ? hierarchy.matchingTaskIds : projection.visibleTasks.map(task => task.id)).join("\n");
   useEffect(() => {

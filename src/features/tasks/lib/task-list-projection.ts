@@ -9,6 +9,7 @@ import { taskListStatusRank } from "@/features/tasks/lib/task-list-sort";
 export type TaskListProjection = {
   allTasks: TaskNode[];
   visibleTasks: TaskNode[];
+  numberMatchId?: string;
   tagFacets: Array<{ tag: TagDefinition; count: number }>;
   allTagsCount: number;
   untaggedCount?: number;
@@ -85,6 +86,7 @@ export function buildTaskListProjection(
   currentUserId = filters.owner,
   displayName?: (task: TaskNode) => string,
   timeZone?: string,
+  taskNumbers?: ReadonlyMap<string, number>,
 ): TaskListProjection {
   const tasksById = new Map<string, TaskNode>();
   for (const node of nodes) {
@@ -92,17 +94,27 @@ export function buildTaskListProjection(
   }
   const allTasks = [...tasksById.values()];
   const now = new Date();
-  const queryFor = (task: TaskNode) => displayName?.(task).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) ? "" : query;
+  const keyword = query.trim().toLocaleLowerCase();
+  const digits = /^#?(\d+)$/.exec(keyword)?.[1];
+  const numberedTask = digits && taskNumbers
+    ? allTasks.find(task => String(taskNumbers.get(task.id)) === digits)
+    : undefined;
+  const candidates = digits && keyword.startsWith("#") ? (numberedTask ? [numberedTask] : []) : allTasks;
+  const queryFor = (task: TaskNode) => {
+    if (task === numberedTask || (digits && task.goal?.includes(digits))) return "";
+    return displayName?.(task).toLocaleLowerCase().includes(keyword) ? "" : query;
+  };
   const scopeFilters = { ...filters, tag: "all", tags: [], tagIds: [], includeUntagged: false };
-  const scopedTasks = allTasks.filter((task) => taskMatchesListFilters(task, queryFor(task), scopeFilters, currentUserId, now, timeZone, tagDefinitions));
+  const scopedTasks = candidates.filter((task) => taskMatchesListFilters(task, queryFor(task), scopeFilters, currentUserId, now, timeZone, tagDefinitions));
   const visibleTasks = scopedTasks
     .filter((task) => taskMatchesListFilters(task, queryFor(task), filters, currentUserId, now, timeZone, tagDefinitions))
-    .sort((a, b) => taskListStatusRank(a.status) - taskListStatusRank(b.status)
+    .sort((a, b) => Number(b === numberedTask) - Number(a === numberedTask)
+      || taskListStatusRank(a.status) - taskListStatusRank(b.status)
       || compareTaskUpdates(a, b, filters.sort === "created"));
   const presentStatuses = new Set(allTasks.map((task) => task.status));
   // Status counts describe the available choices, before applying this dimension.
   const statusFilters: TaskListFilters = { ...filters, status: "all", statuses: [], completion: "all" };
-  const statusTasks = allTasks.filter((task) => taskMatchesListFilters(task, queryFor(task), statusFilters, currentUserId, now, timeZone, tagDefinitions));
+  const statusTasks = candidates.filter((task) => taskMatchesListFilters(task, queryFor(task), statusFilters, currentUserId, now, timeZone, tagDefinitions));
   const byStatus: TaskListProjection["statusCounts"]["byStatus"] = {};
   for (const task of statusTasks) {
     const status = normalizeTaskStatus(task.status);
@@ -112,6 +124,7 @@ export function buildTaskListProjection(
   return {
     allTasks,
     visibleTasks,
+    numberMatchId: visibleTasks[0] === numberedTask ? numberedTask?.id : undefined,
     tagFacets: tagDefinitions.map((tag) => ({ tag, count: scopedTasks.filter((task) => task.labels?.includes(tag.name)).length })),
     allTagsCount: scopedTasks.length,
     untaggedCount: scopedTasks.filter((task) => !task.labels?.some((label) => label.trim().length > 0)).length,
@@ -129,6 +142,7 @@ export function buildTaskScopeCounts(
   currentUserId: string,
   displayName?: (task: TaskNode) => string,
   timeZone?: string,
+  taskNumbers?: ReadonlyMap<string, number>,
 ): TaskScopeCounts {
   const count = (scope: "all" | "owned" | "participating") => buildTaskListProjection(
     nodes,
@@ -138,6 +152,7 @@ export function buildTaskScopeCounts(
     currentUserId,
     displayName,
     timeZone,
+    taskNumbers,
   ).visibleTasks.length;
   const all = count("all");
   if (!currentUserId.trim()) return { all, owned: 0, participating: 0 };

@@ -153,6 +153,8 @@ export type TaskCommitMock = {
   author: string;
   createdAt?: string;
   files: string[];
+  /** Same order as files. No version means a legacy current-file link. */
+  fileRefs?: Array<{ fileId: string; version: number }>;
   id: string;
   message: string;
   time: string;

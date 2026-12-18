@@ -1,7 +1,11 @@
 .task-burnup, .task-progress-comparison, .task-progress-race-track { --progress-actual: var(--ad-route); --progress-expected: var(--ad-tag-purple-ink); }
 
 .task-ai-partial-basis { margin-block-start: var(--ad-space-3); color: var(--ad-ink-secondary); font-size: var(--ad-text-caption); }
-.task-ai-partial-basis p { margin: 0; color: var(--ad-ink); font-weight: 500; }
+.task-ai-partial-basis summary { display: flex; flex-wrap: wrap; gap: var(--ad-space-1); align-items: center; width: fit-content; max-width: 100%; min-height: var(--ad-control-height-sm); cursor: pointer; list-style: none; }
+.task-ai-partial-basis summary::-webkit-details-marker { display: none; }
+.task-ai-partial-basis summary span:first-child { color: var(--ad-ink); font-weight: 500; }
+.task-ai-partial-basis summary:focus-visible { outline: 2px solid var(--ad-focus); outline-offset: 2px; }
+.task-ai-partial-basis[open] summary svg { transform: rotate(180deg); }
 .task-ai-partial-basis ul { margin: var(--ad-space-1) 0 0; padding-inline-start: 1.25em; list-style: disc; }
 .task-progress-comparison .task-burnup-heading { flex-wrap: wrap; }
 .task-progress-actual-metric { display: flex; align-items: baseline; gap: var(--ad-space-2); }
