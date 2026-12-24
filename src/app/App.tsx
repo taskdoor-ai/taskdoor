@@ -1264,6 +1264,7 @@ function App() {
       const childTaskCount = directChildTaskCounts.get(node.id);
       return {
         ...toTaskRelationSummary(withProgressDates(node)),
+        taskNumber: taskNumbers.get(node.id),
         ...(childTaskCount ? { childTaskCount: childTaskCount.total, completedChildTaskCount: childTaskCount.completed } : {}),
       };
     }) : [];

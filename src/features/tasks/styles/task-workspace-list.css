@@ -715,7 +715,8 @@
 }
 
 /* The main task index shares one toolbar and gives task names the full work area. */
-.task-workspace-list-main { background: var(--ad-surface); }
+.task-workspace-list-main { --task-status-inset: 12px; background: var(--ad-surface); }
+.task-workspace-list-main[data-list-view="hierarchy"] { --task-status-inset: 28px; }
 .task-workspace-list-main .task-workspace-list-toolbar {
   display: flex;
   flex: 0 0 auto;
@@ -796,6 +797,8 @@
   .task-list-row-layout .task-list-row-owner-name { display: none; }
   .task-workspace-list-main .task-hierarchy-row { grid-template-columns: 44px minmax(0, 1fr); column-gap: 2px; }
   .task-workspace-list-main .task-hierarchy-row[data-has-owner] { grid-template-columns: 44px minmax(0, 1fr) 28px; }
+  .task-workspace-list-main[data-list-view="hierarchy"] { --task-status-inset: 50px; }
+  .task-workspace-list-main .task-workspace-list-toolbar { padding-inline: 12px; }
 }
 
 .task-list-more-trigger { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 36px; height: 36px; border: 0; border-radius: 7px; background: transparent; color: var(--ad-ink-secondary); cursor: pointer; }
@@ -845,13 +848,30 @@
 @media (max-width: 900px), (pointer: coarse) { .task-list-view-segments > [data-slot="dropdown-menu-radio-item"] { min-height: 44px; } }
 
 .task-workspace-list-main .task-search-field [data-slot="input"]:focus-visible { outline: 0; box-shadow: none; }
-.task-workspace-list-main .task-search-field:has(input:focus-visible) { outline: 1px solid var(--ad-input-focus); outline-offset: 0; border-radius: 4px; }
 
 /* One toolbar row: the entire available left area is the search surface. */
 .task-workspace-list-main .task-workspace-list-search { flex: 1 1 0; max-width: none; align-self: stretch; display: flex; align-items: center; }
 .task-workspace-list-main .task-workspace-list-search .task-search-slot { width: 100%; }
 .task-workspace-list-main .task-search-field { width: 100%; height: 100%; min-height: 40px; padding-left: 0; border: 0; border-radius: 0; background: transparent; }
+/* Center the magnifier in the same 16px column as the first task status. */
+.task-workspace-list-main .task-search-field > label {
+  display: grid;
+  grid-template-columns: 16px;
+  place-items: center;
+  align-self: stretch;
+  padding-inline-start: max(0px, calc(var(--task-status-inset) - var(--task-search-menu-offset, 0px)));
+}
 .task-workspace-list-main .task-search-field [data-slot="input"] { height: 40px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+/* Keep browser autofill on the same surface as the search toolbar. */
+.task-workspace-list-main .task-search-field input.task-workspace-search:is(:autofill, :-webkit-autofill) {
+  --task-search-fill: inset 0 0 0 1000px var(--ad-surface);
+  -webkit-text-fill-color: var(--ad-ink-secondary);
+}
+.task-workspace-list-main .task-search-field input.task-workspace-search[data-slot="input"]:is(:hover, :focus, :autofill, :-webkit-autofill) {
+  background: transparent;
+  box-shadow: var(--task-search-fill, none);
+}
+.task-workspace-search::-webkit-search-cancel-button { display: none; }
 .task-workspace-list-main .task-search-field:has(input:focus-visible) { outline: none; }
 @media (max-width: 900px) {
   .task-workspace-list-main .task-workspace-list-toolbar { display: flex; min-height: 72px; gap: 8px; padding: 14px 12px; }
@@ -927,3 +947,10 @@
   .task-workspace-list-main .task-list-view-switch .task-list-view-trigger { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
   .task-workspace-list-main .task-list-display-actions > .task-list-sort-trigger { width: 44px; min-width: 44px; height: 44px; }
 }
+
+.task-workspace-row > .task-row-number {
+  flex: none; padding: 4px 0; border: 0; background: transparent; cursor: pointer;
+  color: var(--ad-ink-tertiary); font-size: var(--ad-text-caption); font-variant-numeric: tabular-nums;
+}
+.task-workspace-row > .task-row-number:is(:hover, :focus-visible, [data-matched]) { color: var(--ad-accent-ink); }
+.task-workspace-row > .task-row-number[data-matched] { font-weight: 600; }

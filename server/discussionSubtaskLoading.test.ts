@@ -224,3 +224,18 @@ test("无生成请求的手动创建不显示骨架或启动请求", t => {
   assert.doesNotMatch(view.html(), /task-subtask-draft-loading|aria-busy="true"/);
   view.unmount();
 });
+
+test("从讨论创建时在底部属性栏显示可移除的标签，不显示标签添加与完成标准添加按钮", async t => {
+  const teamTag = { id: "review", name: "材料核对", icon: "tag", color: "blue" } as const;
+  const pending = deferredFetch(t, { ...result, draft: { ...result.draft, completionCriteria: ["核对发布材料"], endDate: "2026-11-10", endDateSuggestion: "预估完成", labels: [teamTag.name] } });
+  const view = mountedDiscussion({ ...props, tags: [teamTag], request: { ...request, labels: [teamTag.name] } });
+  view.commit();
+  assert.doesNotMatch(view.html(), /aria-label="添加标签"/);
+  pending.finish();
+  await flush();
+  view.render();
+  const html = view.html();
+  assert.match(html, /class="task-subtask-create-properties"[\s\S]*aria-label="团队标签"[\s\S]*data-color="blue"[^>]*>.*aria-label="移除标签 材料核对"/);
+  assert.doesNotMatch(html, /aria-label="添加标签"|task-criteria-field-add|AI 预计完成日期/);
+  view.unmount();
+});

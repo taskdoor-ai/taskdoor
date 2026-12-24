@@ -7,7 +7,8 @@ import { useI18n } from "@/shared/i18n/I18nProvider";
 import { formatDisplayDateTime, formatLegacyDateLabel } from "@/shared/lib/date-time";
 import { useDetailCopy } from "@/shared/i18n/detail-messages";
 import { useMockText } from "@/ai/mock/i18n/MockDataProvider";
-import { ArrowLeft, ChevronLeft, ChevronRight, Download, Eye, EyeOff, FolderOpen, FolderPlus, GripVertical, SquareDashedMousePointer, History, MessageCircle, MoreHorizontal, MoveRight, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Save, Search, Bookmark, Upload, X } from "lucide-react";
+import { fitFilePreviewToViewport } from "@/features/tasks/files/lib/useFilePreviewShell";
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Download, Eye, EyeOff, FolderOpen, FolderPlus, GripVertical, SquareDashedMousePointer, History, MessageCircle, MoreHorizontal, MoveRight, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Save, Search, Bookmark, Upload, X } from "lucide-react";
 import { useFileFavorite } from "@/features/tasks/files/lib/useFileFavorite";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -535,9 +536,13 @@ export function TaskFileExplorer({ files: initialFiles, discussionFiles, focused
           <div className="task-file-toolbar-context">
             {browserMode ? <DialogTitle className="task-file-preview-title" title={selected ? mock.text(selected.name) : undefined}>
               <span className="truncate">{selected ? mock.text(selected.name) : ui("文件预览")}</span>
-              {referenceVersion != null && !annotationSource && supportsVersioning && <span className="shrink-0"> · v{referenceVersion}</span>}
+              {referenceVersion != null && !annotationSource && supportsVersioning && <span className="task-file-preview-version shrink-0"> · v{referenceVersion}</span>}
             </DialogTitle> : <nav aria-label={d('fileLocation')} className="task-file-editor-path">{path.map((node, index) => <React.Fragment key={node.id}>{index > 0 && <ChevronRight aria-hidden="true" size={12} />}<span aria-current={index === path.length - 1 ? "page" : undefined} title={mock.text(node.name)}>{mock.text(node.name)}</span></React.Fragment>)}</nav>}
-            {newerVersionAvailable && <Button className="task-file-newer-version" variant="link" size="xs" onClick={viewLatestVersion}>{text("查看最新版本", "View latest version")}</Button>}
+            {newerVersionAvailable && <Button className="task-file-newer-version" variant="ghost" size="xs"
+              onClick={viewLatestVersion}>
+              {text("查看最新版本", "View latest version")}
+              <ArrowRight aria-hidden="true" className="size-3.5" />
+            </Button>}
           </div>
           <div className="task-file-editor-actions">
             <div className="task-file-editor-controls">
@@ -578,7 +583,7 @@ export function TaskFileExplorer({ files: initialFiles, discussionFiles, focused
               </>}
               {!isTransientPreview && !selected.discussionOnly && <DropdownMenuItem onClick={() => setDialog({ type: "move", nodeId: selected.id })}><MoveRight size={14} />{ui("移动到")}</DropdownMenuItem>}
             </DropdownMenuGroup></DropdownMenuContent></DropdownMenu>}
-            {browserMode && <Button aria-label={ui("关闭文件预览")} onClick={requestPreviewClose} ref={closePreviewButton} size="icon-sm" variant="ghost"><X /></Button>}
+            {browserMode && <Button aria-label={ui("关闭文件预览")} className="task-file-preview-close" onClick={requestPreviewClose} ref={closePreviewButton} size="icon-sm" variant="ghost"><X /></Button>}
             </div>
           </div>
         </div>
@@ -682,7 +687,7 @@ export function TaskFileExplorer({ files: initialFiles, discussionFiles, focused
     {!browserMode && previewOverlays}
     {historyDialog}
     <TaskFileDialogs canDelete={canDelete} dialog={dialog} nodes={files} onClose={() => setDialog(null)} onCreate={(parentId, name) => { const result = createFolder(filesRef.current, parentId, name, actorId); commitFiles(result.nodes); setExpandedIds(current => new Set([...current, ...getNodePath(result.nodes, result.folder.id).filter(node => node.kind === "folder").map(node => node.id)])); }} onDelete={deleteNode} onMove={(nodeId, parentId) => { const next = moveNode(files, nodeId, parentId); commitFiles(next); if (parentId) setExpandedIds(current => new Set([...current, ...getNodePath(next, parentId).filter(node => node.kind === "folder").map(node => node.id)])); }} onRename={renameFile} />
-    {browserMode && <DialogContent className="task-file-preview-dialog task-file-preview-window" data-preview-kind={viewerFile ? getPreviewKind(viewerFile.name, viewerFile.mimeType) : "unknown"} showCloseButton={false} initialFocus={closePreviewButton} finalFocus={() => previewTrigger.current?.isConnected ? previewTrigger.current : sidebar.rootRef.current?.querySelector<HTMLButtonElement>(".task-file-browser-location > button:not(:disabled), .task-file-browser-add") ?? false} onKeyDown={event => {
+    {browserMode && <DialogContent ref={fitFilePreviewToViewport} className="task-file-preview-dialog task-file-preview-window translate-none" data-preview-kind={viewerFile ? getPreviewKind(viewerFile.name, viewerFile.mimeType) : "unknown"} showCloseButton={false} initialFocus={closePreviewButton} finalFocus={() => previewTrigger.current?.isConnected ? previewTrigger.current : sidebar.rootRef.current?.querySelector<HTMLButtonElement>(".task-file-browser-location > button:not(:disabled), .task-file-browser-add") ?? false} onKeyDown={event => {
       if (canNavigate && !showHistory && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
         const target = event.target as HTMLElement | null;
         if (target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;

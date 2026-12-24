@@ -6,7 +6,7 @@
 .task-detail-header-definition .task-detail-brief { margin: 0; padding: 0; border: 0; }
 .task-detail-split .task-detail-header-definition .task-detail-goal-field { grid-template-columns: 76px minmax(0, 1fr); }
 .task-detail-split .task-detail-header-definition .task-detail-completion { grid-template-columns: 76px minmax(0, 1fr); }
-.task-detail-property-sidebar { --task-property-control-inset: 10px; grid-area: properties; min-width: 0; padding: 0 var(--task-detail-content-inset) 24px; }
+.task-detail-property-sidebar { isolation: isolate; --task-property-control-inset: 10px; grid-area: properties; min-width: 0; padding: 0 var(--task-detail-content-inset) 24px; }
 .task-detail-property-sidebar-heading { margin: 0 0 18px; font-size: 12px; color: var(--ad-ink-tertiary); font-weight: 500; }
 .task-detail-property-sidebar .task-detail-primary-properties { margin: 0; gap: 18px 24px; }
 .task-detail-property-sidebar .task-detail-property { min-width: 0; }

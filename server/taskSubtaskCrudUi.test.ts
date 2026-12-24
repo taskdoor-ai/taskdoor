@@ -168,3 +168,28 @@ test("讨论日期估计可见，人工修改或清空后去掉估计说明且�
     assert.equal("endDateSuggestion" in (calls[0] as object), false);
   }
 });
+
+test("讨论草稿预填目标和属性，底部标签可移除且不显示标签添加按钮", async () => {
+  const { TagPicker } = await import("../src/features/me/components/TagPicker.tsx");
+  const { TagBadge } = await import("../src/shared/ui/TagBadge.tsx");
+  const calls: unknown[] = [];
+  const sourceDiscussion = { taskId: "parent", messageId: "reply", body: "收到，我会核对并回传结论。", author: "reviewer" };
+  const initialDraft = { title: "核对发布材料并回传结论", goal: "让发布负责人掌握材料可用性及遗留问题。", ownerId: "reviewer", labels: ["内容", "材料核对"], endDate: "2026-12-10", sourceDiscussion };
+  const tags = [
+    { id: "content", name: "内容", icon: "tag" as const, color: "blue" as const },
+    { id: "review", name: "材料核对", icon: "tag" as const, color: "green" as const },
+  ];
+  let step = 0;
+  const tree = capture(() => Form({ ...props, inline: false, initialDraft, tags, currentUserId: "reviewer", onCreate: draft => { calls.push(draft); } }), node => {
+    assert.equal(elements(node, element => element.type === TagPicker).length, 0);
+    if (step === 0) {
+      step++;
+      const tag = elements(node, element => element.type === TagBadge && element.props.tag.name === "内容")[0];
+      tag.props.onRemove();
+    }
+  });
+  assert.equal(elements(tree, node => node.props.className === "task-subtask-create-goal")[0].props.value, initialDraft.goal);
+  assert.equal(calls.length, 0);
+  await submit(tree);
+  assert.deepEqual(calls, [{ ...initialDraft, labels: ["材料核对"], completionCriteria: [], participantIds: [] }]);
+});

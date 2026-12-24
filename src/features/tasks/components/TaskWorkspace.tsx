@@ -130,6 +130,7 @@ export function TaskWorkspace({ children, creation, currentUserId, filters, hidd
     </header>}
     <section aria-label={t('tasks.list')} className="task-workspace-list-page" hidden={!showList}>
       <TaskWorkspaceList
+        taskNumbers={taskNumbers}
         progressComparisonsByTaskId={progressComparisonsByTaskId}
         currentUserId={currentUserId}
         filters={projectionFilters}

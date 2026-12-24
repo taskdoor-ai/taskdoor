@@ -32,6 +32,7 @@ function SubtaskRow({ task, title, now, series, onOpen }: {
   const avatarOnly = profile?.membershipStatus === "invited";
   return <TaskListRow
     as="span"
+    taskNumber={task.taskNumber}
     descriptionId={`subtask-row-description-${task.id}`}
     now={now}
     onOpen={onOpen}

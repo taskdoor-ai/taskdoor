@@ -7,6 +7,7 @@ import { TaskIcon } from "@/features/tasks/components/TaskIcon";
 import { TaskStatusBadge, type TaskStatus } from "@/shared/ui/TaskStatusBadge";
 
 export type TaskRelationSummary = {
+  taskNumber?: number;
   childTaskCount?: number;
   completedChildTaskCount?: number;
   createdAt?: string;

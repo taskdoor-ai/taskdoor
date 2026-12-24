@@ -37,6 +37,7 @@
 .task-subtask-create-form .task-subtask-create-date .task-due-date-trigger { width: auto; border-radius: var(--ad-radius-pill); }
 .task-subtask-create-form .task-subtask-create-date .task-due-date-field { width: auto; height: var(--ad-control-height-sm); padding-inline: var(--ad-space-2); border-radius: var(--ad-radius-pill); }
 .task-subtask-create-form .task-subtask-create-date .task-due-date-field.empty strong { color: var(--ad-ink-secondary); font-weight: 400; }
+.task-subtask-draft-tag-list { display: inline-flex; min-width: 0; max-width: 100%; flex-wrap: wrap; align-items: center; gap: var(--ad-space-1); }
 .task-subtask-create-form .task-subtask-create-tags { display: inline-flex; min-width: 0; max-width: 100%; flex-wrap: wrap; align-items: center; gap: var(--ad-space-1); }
 .task-subtask-create-form .task-subtask-create-tags .tag-picker-trigger > span { display: inline; }
 .task-subtask-create-hint, .task-subtask-create-notice { margin: 0; color: var(--ad-ink-tertiary); font-size: var(--ad-text-caption); line-height: 1.7; overflow-wrap: anywhere; }

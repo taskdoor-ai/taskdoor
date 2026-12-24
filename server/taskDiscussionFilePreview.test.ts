@@ -200,11 +200,15 @@ test("普通讨论附件可编辑并保留固定旧版，保存及重开不将�
   assert.equal(elements(reopened, item => item.props["aria-label"] === "查看版本记录").length, 1);
   assert.deepEqual(elements(reopened, item => item.type === TaskFileBrowser)[0].props.files, [folder, file]);
 
+  const latestAction = elements(reopened, item => item.props.className === "task-file-newer-version")[0];
+  assert.match(renderToStaticMarkup(latestAction), /查看最新版本.*<svg/);
   let switched = false;
   const latest = capture(() => TaskFileExplorer({ ...props, discussionFiles: [updated] }), current => {
     if (switched) return;
     switched = true;
-    elements(current, item => item.props.children === "查看最新版本")[0].props.onClick();
+    const latestButton = elements(current, item => item.props.className === "task-file-newer-version")[0];
+    assert.equal(latestButton.props.variant, "ghost");
+    latestButton.props.onClick();
   });
   assert.equal(elements(latest, item => item.type === TaskFileViewer)[0].props.file.version, 2);
   assert.equal(elements(latest, item => item.props["aria-label"] === "编辑文件").length, 1);
