@@ -66,7 +66,7 @@
 .task-workspace-pages[data-detail-open="true"] :is(.task-workspace-breadcrumb-list, .task-workspace-breadcrumb-item) { gap: 4px; }
 @media (max-width: 900px) {
   .task-workspace.task-workspace-pages { height: 100dvh; margin: 0; border: 0; border-radius: 0; }
-  .task-workspace-pages[data-list-open="true"] .task-workspace-list-search { margin-left: 44px; }
+  .task-workspace-pages[data-list-open="true"] .task-workspace-list-search { --task-search-menu-offset: 44px; margin-left: var(--task-search-menu-offset); }
   .task-workspace-pages[data-creation-open="true"] .creation-page-top { width: auto; min-height: 44px; margin: 8px 16px 0 60px; }
   .task-workspace-new-task { height: 44px; }
   .task-workspace-page-header { padding-inline: 60px 16px; }

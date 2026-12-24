@@ -6,7 +6,7 @@ import { getDirectChildTaskCompletion } from "@/features/tasks/lib/task-relation
 import { mockPersonName } from '@/ai/mock/i18n/mockContent';
 import { useI18n } from "@/shared/i18n/I18nProvider";
 import { formatTaskCount } from "@/shared/i18n/core";
-import { Check, ArrowDownUp, ChevronDown, ChevronRight, List, ListTree, MoreHorizontal, Plus, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { Check, ArrowDownUp, ChevronDown, ChevronRight, List, ListTree, MoreHorizontal, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import type { CSSProperties } from "react";
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PersonOption, TagDefinition, TaskNode } from "@/shared/model/task-model";
@@ -22,12 +22,13 @@ import { taskStatusOptions, type TaskStatus } from "@/shared/ui/TaskStatusBadge"
 import type { TaskProgressComparisonSeries } from "@/features/tasks/lib/task-progress-comparison";
 import { FixedScrollThumb } from "@/shared/ui/FixedScrollThumb";
 import { Button } from "@/shared/ui/button";
-import { Input } from "@/shared/ui/input";
+import { TaskSearchField } from "@/features/tasks/components/TaskSearchField";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 
 export type TaskWorkspaceListProps = {
   progressComparisonsByTaskId?: Readonly<Record<string, TaskProgressComparisonSeries | undefined>>;
   projection: TaskListProjection;
+  taskNumbers?: ReadonlyMap<string, number>;
   currentUserId: string;
   filters: TaskListFilters;
   members: PersonOption[];
@@ -51,6 +52,8 @@ export type TaskWorkspaceListProps = {
 type TaskRowActions = Pick<TaskWorkspaceListProps, "onTaskSelect" | "onTaskStatusChange" | "onDeleteTask">;
 type TaskWorkspaceRowProps = {
   task: TaskNode;
+  taskNumber?: number;
+  numberMatched?: boolean;
   owner?: PersonOption;
   series?: TaskProgressComparisonSeries;
   currentUserId: string;
@@ -63,7 +66,7 @@ type TaskWorkspaceRowProps = {
   subtaskCompletion?: { total: number; completed: number };
 };
 
-const MemoTaskWorkspaceRow = memo(function TaskWorkspaceRow({ task, owner, series, currentUserId, showOwner, selected, sort, now, actions, tree, subtaskCompletion }: TaskWorkspaceRowProps) {
+const MemoTaskWorkspaceRow = memo(function TaskWorkspaceRow({ task, taskNumber, numberMatched, owner, series, currentUserId, showOwner, selected, sort, now, actions, tree, subtaskCompletion }: TaskWorkspaceRowProps) {
   const { t, locale } = useI18n();
   const ownerName = task.ownerId ? mockPersonName(locale, task.ownerId, owner?.name ?? task.ownerId) : t('list.unassigned');
   const timeField = sort === "created" ? t('list.createdAt') : t('list.updatedAt');
@@ -74,6 +77,7 @@ const MemoTaskWorkspaceRow = memo(function TaskWorkspaceRow({ task, owner, serie
   return <RowContainer className={`task-workspace-row-entry${tree ? " task-hierarchy-row" : ""}`} data-context={tree?.context || undefined} data-tree-row={tree ? task.id : undefined} data-has-owner={showOwner && !tree?.context || undefined} data-selected={selected || undefined} style={tree ? { "--task-tree-indent": `${Math.min(tree.level, 5) * 12}px` } as CSSProperties : undefined}>
     {tree && (tree.onToggle || tree.directChildCount > 0 ? <button aria-label={!tree.onToggle ? (locale === "en" ? `${task.name}: no matching subtasks` : `${task.name}：没有匹配的子任务`) : `${tree.expanded ? (locale === "en" ? "Collapse" : "收起") : (locale === "en" ? "Expand" : "展开")} ${task.name}`} aria-expanded={tree.expanded ?? false} className="task-tree-toggle" data-tree-toggle disabled={!tree.onToggle} onClick={tree.onToggle} type="button"><ChevronRight aria-hidden="true" size={13} /></button> : <span aria-hidden="true" className="task-tree-toggle-space" />)}
     <TaskListRow
+      taskNumber={taskNumber} numberMatched={numberMatched}
       auditTime={`${timeField}: ${timeLabel}`}
       descriptionId={`task-row-description-${task.id}`}
       now={now}
@@ -97,6 +101,7 @@ const MemoTaskWorkspaceRow = memo(function TaskWorkspaceRow({ task, owner, serie
     </DropdownMenu>}
   </RowContainer>;
 }, (before, after) => before.currentUserId === after.currentUserId && before.showOwner === after.showOwner
+  && before.taskNumber === after.taskNumber && before.numberMatched === after.numberMatched
   && before.tree === after.tree
   && before.selected === after.selected && before.sort === after.sort
   && before.now === after.now && before.actions === after.actions
@@ -104,7 +109,7 @@ const MemoTaskWorkspaceRow = memo(function TaskWorkspaceRow({ task, owner, serie
   && JSON.stringify(before.series) === JSON.stringify(after.series)
   && JSON.stringify(before.owner) === JSON.stringify(after.owner));
 
-export function TaskWorkspaceList({ projection, currentUserId, filters: sourceFilters, members, onDeleteTask, onTaskStatusChange, onFiltersChange, onManageTags, onTaskSelect, onQueryChange, onQuickCreateTask, quickCreateRequest = 0, query, selectedTaskId, showingWorkbench, teamId, progressComparisonsByTaskId, listVisible = true }: TaskWorkspaceListProps) {
+export function TaskWorkspaceList({ projection, taskNumbers, currentUserId, filters: sourceFilters, members, onDeleteTask, onTaskStatusChange, onFiltersChange, onManageTags, onTaskSelect, onQueryChange, onQuickCreateTask, quickCreateRequest = 0, query, selectedTaskId, showingWorkbench, teamId, progressComparisonsByTaskId, listVisible = true }: TaskWorkspaceListProps) {
   const { t, locale } = useI18n();
   const rowsRef = useRef<HTMLDivElement>(null);
   const quickCreateId = useId();
@@ -202,21 +207,13 @@ export function TaskWorkspaceList({ projection, currentUserId, filters: sourceFi
     onDeleteTask: task => rowActionsRef.current.onDeleteTask(task),
   }), []);
   const subtaskCompletion = useMemo(() => getDirectChildTaskCompletion(projection.allTasks), [projection.allTasks]);
-  const renderTaskRow = (task: TaskNode) => <MemoTaskWorkspaceRow subtaskCompletion={subtaskCompletion.get(task.id)} key={task.id} task={task} owner={members.find(member => member.id === task.ownerId)} series={progressComparisonsByTaskId?.[task.id]} currentUserId={currentUserId} showOwner={showOwner} selected={!showingWorkbench && selectedTaskId === task.id} sort={filters.sort} now={now} actions={rowActions} />;
+  const renderTaskRow = (task: TaskNode) => <MemoTaskWorkspaceRow taskNumber={taskNumbers?.get(task.id)} numberMatched={projection.numberMatchId === task.id} subtaskCompletion={subtaskCompletion.get(task.id)} key={task.id} task={task} owner={members.find(member => member.id === task.ownerId)} series={progressComparisonsByTaskId?.[task.id]} currentUserId={currentUserId} showOwner={showOwner} selected={!showingWorkbench && selectedTaskId === task.id} sort={filters.sort} now={now} actions={rowActions} />;
 
   return <section aria-label={t('list.nav')} className="task-workspace-list task-list-refresh task-workspace-list-main task-list-row-layout" data-list-view={hierarchyMode ? "hierarchy" : "flat"}>
     <h1 className="sr-only" id="task-workspace-list-heading" tabIndex={-1}>{t('nav.tasks')}</h1>
     <div className="task-workspace-list-toolbar">
     <div className="task-workspace-list-search">
-      <div className="task-search-slot">
-        <div className="task-search-field" role="search">
-          <Search aria-hidden="true" size={14} />
-          <Input aria-label={t('list.search')} className="task-workspace-search" onChange={event => onQueryChange(event.target.value)} onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); onQueryChange(""); } }} placeholder={locale === 'en' ? 'Search' : '搜索'} value={query} />
-          <div className="task-search-actions">
-            {query.length > 0 && <button aria-label={t('list.clearSearch')} className="task-search-clear" onClick={() => onQueryChange("")} title={t('list.clearSearch')} type="button"><X aria-hidden="true" size={14} /></button>}
-          </div>
-        </div>
-      </div>
+      <TaskSearchField query={query} onQueryChange={onQueryChange} />
     </div>
     <div className="task-list-results-toolbar">
       <div className="task-list-display-actions">
@@ -234,7 +231,7 @@ export function TaskWorkspaceList({ projection, currentUserId, filters: sourceFi
     <span className="sr-only" role="status">{formatTaskCount(locale, projection.visibleTasks.length)}</span>
     <div className="task-workspace-list-scroll" id="task-workspace-results" ref={rowsRef}>
       {onQuickCreateTask && <TaskQuickCreateRow key={JSON.stringify([teamId, currentUserId])} id={quickCreateId} inputRef={quickCreateInput} onClose={closeQuickCreate} onCreate={onQuickCreateTask} onDismiss={() => setQuickCreateOpen(false)} open={showQuickCreate} />}
-      {projection.visibleTasks.length > 0 ? hierarchyMode ? <TaskHierarchyList savedExpansion={hierarchyExpansion} setSavedExpansion={setHierarchyExpansion} ancestorsByTaskId={hierarchy.ancestorsByTaskId} filtered={Boolean(query.trim() || scope !== "all" || hasFilters)} label={locale === "en" ? "Task hierarchy" : "任务层级"} queryKey={hierarchyQueryKey} roots={hierarchy.roots} selectedTaskId={selectedTaskId} renderRow={(node, tree) => <MemoTaskWorkspaceRow subtaskCompletion={subtaskCompletion.get(node.task.id)} task={node.task} owner={members.find(member => member.id === node.task.ownerId)} series={progressComparisonsByTaskId?.[node.task.id]} currentUserId={currentUserId} showOwner={showOwner} selected={!showingWorkbench && node.matches && selectedTaskId === node.task.id} sort={filters.sort} now={now} actions={rowActions} tree={tree} />} /> : <ul aria-label={t('tasks.list')} className="task-workspace-rows">{projection.visibleTasks.map(renderTaskRow)}</ul> :
+      {projection.visibleTasks.length > 0 ? hierarchyMode ? <TaskHierarchyList savedExpansion={hierarchyExpansion} setSavedExpansion={setHierarchyExpansion} ancestorsByTaskId={hierarchy.ancestorsByTaskId} filtered={Boolean(query.trim() || scope !== "all" || hasFilters)} label={locale === "en" ? "Task hierarchy" : "任务层级"} queryKey={hierarchyQueryKey} roots={hierarchy.roots} selectedTaskId={selectedTaskId} renderRow={(node, tree) => <MemoTaskWorkspaceRow taskNumber={taskNumbers?.get(node.task.id)} numberMatched={projection.numberMatchId === node.task.id} subtaskCompletion={subtaskCompletion.get(node.task.id)} task={node.task} owner={members.find(member => member.id === node.task.ownerId)} series={progressComparisonsByTaskId?.[node.task.id]} currentUserId={currentUserId} showOwner={showOwner} selected={!showingWorkbench && node.matches && selectedTaskId === node.task.id} sort={filters.sort} now={now} actions={rowActions} tree={tree} />} /> : <ul aria-label={t('tasks.list')} className="task-workspace-rows">{projection.visibleTasks.map(renderTaskRow)}</ul> :
         !(emptyWorkspace && showQuickCreate) && <div className="task-workspace-list-empty" role="status">
           <strong>{emptyWorkspace ? t('list.empty') : t('list.noMatch')}</strong>
           <p>{emptyWorkspace ? t('list.startHint') : t('list.searchHint')}</p>

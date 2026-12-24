@@ -204,33 +204,32 @@ test("任务列表取消置顶分区和行级入口，每个任务仍只出现�
 });
 
 test("搜索、列表与层级切换、新建同时位于主列表工具栏", async () => {
-  const html = await renderList();
+  const html = await renderList({ onQuickCreateTask: async () => {} }, "en");
   const toolbar = html.slice(html.indexOf('class="task-workspace-list-toolbar"'), html.indexOf('class="task-workspace-list-scroll"'));
   assert.match(toolbar, /role="search"/);
   assert.match(toolbar, /aria-label="Hierarchy view"/);
   assert.match(toolbar, /aria-label="List view"/);
-  assert.match(toolbar, />New task<\/button>/);
+  assert.match(toolbar, /aria-label="New task"/);
 });
 
-test("任务范围并入外部快捷筛选栏，搜索框只承载关键词", async () => {
+test("任务搜索提示在空框中常显，搜索框与右侧筛选、排序操作分开", async () => {
   const html = await renderList();
-  const styles = readFileSync(new URL("../src/features/tasks/styles/task-workspace-list.css", import.meta.url), "utf8");
   const searchStart = html.indexOf('class="task-search-field"');
   const toolbarStart = html.indexOf('class="task-list-results-toolbar"');
-  const scopeStart = html.indexOf('aria-label="任务范围：全部任务"');
-  const statusStart = html.indexOf('aria-label="筛选状态：全部状态"');
-  const sortStart = html.indexOf('aria-label="任务排序：最近更新"');
+  const filterStart = html.indexOf('aria-label="筛选任务"');
+  const sortStart = html.indexOf('aria-label="任务排序: 最近更新"');
   assert.ok(searchStart >= 0 && toolbarStart > searchStart);
-  assert.ok(scopeStart > toolbarStart && statusStart > scopeStart && sortStart > statusStart);
+  assert.ok(filterStart > toolbarStart && sortStart > filterStart);
   const search = html.slice(searchStart, toolbarStart);
   assert.match(search, /aria-label="搜索任务列表"/);
   assert.doesNotMatch(search, /aria-label="清除搜索"/);
-  assert.match(search, /placeholder="输入"/);
-  assert.match(styles, /\.task-search-field \[data-slot="input"\][^}]*font-size:\s*12px[^}]*font-weight:\s*400[^}]*color:\s*var\(--ad-ink-secondary\)/s);
-  assert.match(styles, /\.task-search-field \[data-slot="input"\]::placeholder[^}]*color:\s*var\(--ad-ink-tertiary\)[^}]*opacity:\s*1/s);
+  assert.match(search, /class="[^"]*task-workspace-search/);
+  assert.match(search, /type="search"/);
+  assert.match(search, /autocomplete="off"/i);
+  assert.match(search, /placeholder="搜索"/);
   assert.doesNotMatch(search, /task-scope-switch|我负责的|我参与的|任务范围/);
   const selected = await renderList({ filters: { ...baseProps.filters, scope: "owned" }, query: "发布" });
-  assert.match(selected, /aria-label="任务范围：我负责的"/);
+  assert.doesNotMatch(selected, /aria-label="任务范围：我负责的"/);
   assert.match(selected, /value="发布"/);
   assert.match(selected, /aria-label="清除搜索"/);
 });
@@ -327,4 +326,25 @@ test("任务范围快捷切换结果，不重复计入高级筛选，状态仍�
   assert.deepEqual([...participating.matchAll(/data-task-id="([^"]+)"/g)].map(match => match[1]), ["participating"]);
   assert.match(participating, /aria-label="任务范围：我参与的"[^>]*data-filtered="true"/);
   assert.match(participating, /筛选任务：已选 1 项条件/);
+});
+
+test("任务列表搜索的清除区仅在有输入时出现，英文层级视图空框显示 Search", async () => {
+  const empty = await renderList();
+  assert.doesNotMatch(empty, /aria-label="清除搜索"/);
+  const english = await renderList({ filters: { ...baseProps.filters, listView: "hierarchy" } }, "en");
+  assert.match(english.split('class="task-list-results-toolbar"')[0], /placeholder="Search"/);
+  const entered = await renderList({ query: "#152" }, "en");
+  assert.ok(entered.includes('value="#152"'));
+  assert.equal(entered.match(/aria-label="Clear search"/g)?.length, 1);
+});
+
+test("列表和层级复用任务编号，只有精确命中编号高亮", async () => {
+  for (const listView of ["flat", "hierarchy"] as const) {
+    const props = { taskNumbers: new Map([["first", 26], ["second", 29]]), filters: { ...baseProps.filters, listView },
+      projection: { ...projection, numberMatchId: "first" }, query: "#26" };
+    const html = await renderList(props);
+    assert.match(html, /aria-label="复制任务编号 26"[^>]*data-matched="true"[^>]*>#26<\/button>/);
+    assert.match(html, /aria-label="复制任务编号 29"[^>]*>#29<\/button>/);
+    assert.equal(html.match(/data-matched="true"/g)?.length, 1);
+  }
 });

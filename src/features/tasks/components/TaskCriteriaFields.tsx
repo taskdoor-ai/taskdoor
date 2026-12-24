@@ -17,9 +17,10 @@ type Props = {
   idPrefix?: string;
   className?: string;
   showInitialEmptyRow?: boolean;
+  showAddButton?: boolean;
 };
 
-export function TaskCriteriaFields({ maxVisibleRows, renderMark, renderAction, values, onChange, onCommit, label, disabled = false, idPrefix, className = "", showInitialEmptyRow = true }: Props) {
+export function TaskCriteriaFields({ maxVisibleRows, renderMark, renderAction, values, onChange, onCommit, label, disabled = false, idPrefix, className = "", showInitialEmptyRow = true, showAddButton = true }: Props) {
   const d = useDetailCopy();
   const mock = useMockText();
   const generatedId = useId();
@@ -110,7 +111,7 @@ export function TaskCriteriaFields({ maxVisibleRows, renderMark, renderAction, v
         focusRow(Math.min(index, next.length - 1));
       }} type="button"><X aria-hidden="true" size={13} /></button>}</div>
     </div>)}
-    {maxVisibleRows === undefined && <button aria-label={`${d("add")} ${label}`} className="task-criteria-field-add" disabled={disabled} onClick={() => {
+    {showAddButton && maxVisibleRows === undefined && <button aria-label={`${d("add")} ${label}`} className="task-criteria-field-add" disabled={disabled} onClick={() => {
       if (disabled) return;
       onChange([...displayedValues, ""]);
       focusRow(displayedValues.length);

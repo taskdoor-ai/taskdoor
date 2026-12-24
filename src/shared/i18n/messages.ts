@@ -103,7 +103,7 @@ export const zh: Record<MessageKey, string> = {
   "list.nav": "任务导航",
   "list.new": "新建任务",
   "list.search": "搜索任务列表",
-  "list.input": "输入",
+  "list.input": "搜索",
   "list.clearSearch": "清除搜索",
   "list.quickFilters": "任务快捷筛选",
   "list.all": "全部任务",

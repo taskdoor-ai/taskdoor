@@ -37,7 +37,31 @@
 .task-file-explorer.task-file-browser-shell { display: block; min-height: 360px; height: auto; overflow: visible; }
 .task-file-preview-dialog[data-slot="dialog-content"] { display: flex; flex-direction: column; width: calc(100vw - 48px); max-width: 1440px; height: calc(100dvh - 48px); max-height: none; padding: 0; gap: 0; overflow: hidden; }
 .task-file-preview-dialog .task-file-toolbar-context { flex: 1 1 0; }
-.task-file-preview-dialog .task-file-preview-title { min-width: 0; margin: 0; overflow: hidden; font-size: 14px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
+.task-file-toolbar-context:has(.task-file-newer-version) { align-items: center; gap: 10px; }
+.task-file-preview-title:has(+ .task-file-newer-version) { padding-inline-end: 0; }
+.task-file-preview-title:has(+ .task-file-newer-version) .task-file-preview-version {
+  color: var(--ad-ink-secondary);
+  font-size: var(--ad-text-label);
+  font-weight: 500;
+}
+.task-file-toolbar-context .task-file-newer-version {
+  flex: none;
+  padding-inline: 10px;
+  border-radius: var(--ad-radius-tag);
+  font-size: var(--ad-text-label);
+  font-weight: 500;
+  color: color-mix(in srgb, var(--ad-accent-ink) 88%, var(--ad-ink));
+  background-color: color-mix(in srgb, var(--ad-accent-ink) 11%, var(--ad-surface));
+}
+.task-file-newer-version:is(:hover, :focus-visible) {
+  color: color-mix(in srgb, var(--ad-accent-ink) 81%, var(--ad-ink));
+  background-color: color-mix(in srgb, var(--ad-accent-ink) 15%, var(--ad-surface));
+}
+.task-file-newer-version:active {
+  color: color-mix(in srgb, var(--ad-accent-ink) 75%, var(--ad-ink));
+  background-color: color-mix(in srgb, var(--ad-accent-ink) 19%, var(--ad-surface));
+}
+.task-file-preview-dialog .task-file-preview-title { display: flex; align-items: center; white-space: pre; min-width: 0; margin: 0; overflow: hidden; font-size: 14px; font-weight: 550; }
 .task-file-preview-dialog .task-file-explorer-preview { display: flex; flex: 1; width: 100%; min-height: 0; overflow: hidden; }
 .task-file-preview-dialog .task-file-editor-toolbar { position: static; border-bottom: 1px solid var(--ad-border-soft); background: var(--ad-surface); }
 .task-file-preview-dialog .task-file-editor-body { display: flex; flex: 1; min-height: 0; overflow: hidden; }
@@ -61,4 +85,37 @@
   .task-file-directory-browser { --task-file-action-column: 44px; }
   .task-file-browser-items .task-file-explorer-row { min-height: 48px; padding-block: 2px; }
   .task-file-browser-items .task-file-explorer-chevron, .task-file-browser-items .task-file-explorer-more { height: 44px; min-height: 44px; }
+}
+
+/* Keep the close action reachable beside the old-version title on narrow screens. */
+@media (max-width: 760px) {
+  .task-file-preview-window .task-file-editor-toolbar:has(.task-file-newer-version) {
+    position: relative;
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .task-file-preview-window .task-file-toolbar-context:has(.task-file-newer-version) {
+    flex: 1 1 100%;
+    padding-right: calc(var(--ad-control-touch-min) + var(--ad-space-2));
+    min-height: var(--ad-control-touch-min);
+    gap: var(--ad-space-2);
+  }
+  .task-file-preview-window .task-file-editor-toolbar:has(.task-file-newer-version) .task-file-editor-actions {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+  }
+  .task-file-preview-window .task-file-editor-toolbar:has(.task-file-newer-version) .task-file-editor-controls {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+  }
+  .task-file-preview-window .task-file-editor-toolbar:has(.task-file-newer-version) .task-file-preview-close {
+    position: absolute;
+    top: var(--ad-space-2);
+    right: var(--ad-space-2);
+    min-width: var(--ad-control-touch-min);
+    min-height: var(--ad-control-touch-min);
+  }
+}
+@media (pointer: coarse), (hover: none) {
+  .task-file-toolbar-context .task-file-newer-version { min-height: var(--ad-control-touch-min); }
 }

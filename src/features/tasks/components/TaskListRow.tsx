@@ -1,3 +1,5 @@
+import { copyTextToClipboard } from "@/shared/lib/clipboard";
+import { toast } from "@/shared/ui/toast";
 import { Tooltip } from "@base-ui/react/tooltip";
 import { CalendarDays, UserRound } from "lucide-react";
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -50,6 +52,8 @@ function TaskRowTitle({ title }: { title: string }) {
 type TaskListRowProps = {
   as?: "div" | "span";
   task: Pick<TaskNode, "id" | "status" | "dueAt" | "createdAt" | "plannedStartOn" | "plannedEndOn" | "progressReopenedAt">;
+  taskNumber?: number;
+  numberMatched?: boolean;
   title: string;
   openLabel: string;
   onOpen?: () => void;
@@ -69,7 +73,7 @@ type TaskListRowProps = {
   children?: ReactNode;
 };
 
-export function TaskListRow({ as: Container = "div", task, title, openLabel, onOpen, now, descriptionId, owner, showOwner = true, series, selected, auditTime, children }: TaskListRowProps) {
+export function TaskListRow({ as: Container = "div", taskNumber, numberMatched, task, title, openLabel, onOpen, now, descriptionId, owner, showOwner = true, series, selected, auditTime, children }: TaskListRowProps) {
   const { t, locale } = useI18n();
   const detailCopy = useDetailCopy();
   const timeZone = useTeamTimeZone();
@@ -92,6 +96,15 @@ export function TaskListRow({ as: Container = "div", task, title, openLabel, onO
       <span aria-label={statusLabel} className="task-list-row-status" data-tone={taskStatusDefinition[task.status].tone} role="img" title={status}>
         <TaskStatusIcon status={task.status} progressRatio={progressRatio} size={16} />
       </span>
+      {taskNumber !== undefined && <button type="button" className="task-row-number"
+        aria-label={`${detailCopy("copyTaskNumber")} ${taskNumber}`} title={detailCopy("copyTaskNumber")}
+        data-matched={numberMatched || undefined} onClick={async event => {
+          event.stopPropagation();
+          try {
+            await copyTextToClipboard(String(taskNumber));
+            toast.success(detailCopy("taskNumberCopied"));
+          } catch { toast.error(detailCopy("taskNumberCopyFailed")); }
+        }}>{`#${taskNumber}`}</button>}
       <Tooltip.Root disabled={!deadline || !onOpen} onOpenChange={setDeadlineTipOpen} open={Boolean(deadline) && deadlineTipOpen} triggerId={deadlineTriggerId}>
         <button
           aria-label={openLabel}
