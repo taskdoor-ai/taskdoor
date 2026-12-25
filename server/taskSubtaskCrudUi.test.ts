@@ -14,6 +14,7 @@ register(`data:text/javascript,${encodeURIComponent(`
   }
 `)}`, import.meta.url);
 const { TaskSubtaskCreateForm: Form } = await import("../src/features/tasks/components/TaskSubtaskCreateForm.tsx");
+const { TaskInlineCreateForm } = await import("../src/features/tasks/components/TaskInlineCreateForm.tsx");
 type Element = ReactElement<Record<string, any>>;
 const read = (file: string) => readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
 function elements(tree: ReactNode, match: (element: Element) => boolean): Element[] {
@@ -52,10 +53,18 @@ test("子任务页通过原地新增入口提交需求", () => {
   assert.match(source, /<TaskSubtasksPane[^>]*onCreate=\{onCreateSubtask\}/);
 });
 
+// capture 只展开一层。把共享输入行一起渲染，走真实的输入、键盘和提交处理。
+function renderInline(options: Parameters<typeof Form>[0]) {
+  const panel = Form(options);
+  const row = Children.only<ReactElement<React.ComponentProps<typeof TaskInlineCreateForm>>>(panel.props.children);
+  assert.equal(row.type, TaskInlineCreateForm);
+  return React.cloneElement(panel, undefined, TaskInlineCreateForm(row.props));
+}
+
 test("新增只收集单条需求，取消不触发创建", () => {
   let created = 0;
   let canceled = 0;
-  const tree = capture(() => Form({ ...props, onCreate: () => { created++; }, onCancel: () => { canceled++; } }));
+  const tree = capture(() => renderInline({ ...props, onCreate: () => { created++; }, onCancel: () => { canceled++; } }));
   const html = renderToStaticMarkup(createElement(Form, props));
   assert.match(html, /aria-label="Subtask request"/);
   assert.equal(elements(tree, node => node.type === "input" || node.type === "textarea").length, 1);
@@ -67,13 +76,16 @@ test("新增只收集单条需求，取消不触发创建", () => {
 test("空需求被阻止并显示可读错误", () => {
   let created = 0;
   let tried = false;
-  const tree = capture(() => Form({ ...props, onCreate: () => { created++; } }), node => {
+  const tree = capture(() => renderInline({ ...props, onCreate: () => { created++; } }), node => {
     if (tried) return;
     tried = true;
+    assert.equal(elements(node, item => item.props.type === "submit")[0].props.disabled, true);
     void submit(node);
   });
   assert.equal(created, 0);
-  assert.equal(elements(tree, node => node.props.role === "alert").length, 1);
+  const alert = elements(tree, node => node.props.role === "alert")[0];
+  assert.equal(alert.props.children, "Describe the subtask you want to create.");
+  assert.equal(requestInput(tree).props["aria-describedby"], alert.props.id);
 });
 
 test("隐藏再打开仍保留需求，键盘 Escape 只收起不写入", () => {
@@ -83,11 +95,11 @@ test("隐藏再打开仍保留需求，键盘 Escape 只收起不写入", () => 
   const tree = capture(() => {
     const [open, setOpen] = useState(true);
     reopen = () => setOpen(true);
-    return Form({ ...props, open, onCreate: () => { created++; }, onCancel: () => setOpen(false) });
+    return renderInline({ ...props, open, onCreate: () => { created++; }, onCancel: () => setOpen(false) });
   }, node => {
     switch (step++) {
       case 0: requestInput(node).props.onChange({ target: { value: "完成交付检查并提交检查记录" } }); break;
-      case 1: form(node).props.onKeyDown({ key: "Escape", nativeEvent: { isComposing: false }, preventDefault() {} }); break;
+      case 1: form(node).props.onKeyDown({ key: "Escape", nativeEvent: { isComposing: false }, preventDefault() {}, stopPropagation() {} }); break;
       case 2: assert.equal(panel(node).props.hidden, true); reopen(); break;
     }
   });
@@ -104,7 +116,7 @@ test("确认创建提交完整需求，生成期间防止重复提交和取消",
   let closed = 0;
   let saving: Promise<void> | undefined;
   const pending = new Promise<void>(resolve => { finish = resolve; });
-  const tree = capture(() => Form({ ...props, onCreate: draft => { calls.push(draft); return pending; }, onCancel: () => { closed++; } }), node => {
+  const tree = capture(() => renderInline({ ...props, onCreate: draft => { calls.push(draft); return pending; }, onCancel: () => { closed++; } }), node => {
     switch (step++) {
       case 0: requestInput(node).props.onChange({ target: { value: " 完成交付检查并提交检查记录 " } }); break;
       case 1: saving = submit(node); void submit(node); break;
@@ -113,18 +125,23 @@ test("确认创建提交完整需求，生成期间防止重复提交和取消",
   assert.deepEqual(calls, [{ title: "完成交付检查并提交检查记录", goal: "", ownerId: "", labels: [], endDate: "", participantIds: [], completionCriteria: [] }]);
   assert.equal(requestInput(tree).props.disabled, true);
   assert.equal(cancelButton(tree).props.disabled, true);
+  cancelButton(tree).props.onClick();
   assert.equal(closed, 0);
   finish();
   await saving;
   assert.equal(closed, 1);
 });
 
-test("生成失败保留需求并显示错误，不关闭表单", async t => {
+test("生成失败保留需求并显示错误，重试成功后收起", async t => {
   mockAnimationFrame(t);
   let step = 0;
   let closed = 0;
   let saving: Promise<void> | undefined;
-  const tree = capture(() => Form({ ...props, onCreate: () => { throw new Error("生成失败，请重试"); }, onCancel: () => { closed++; } }), node => {
+  const requests: string[] = [];
+  const tree = capture(() => renderInline({ ...props, onCreate: draft => {
+    requests.push(draft.title);
+    if (requests.length === 1) throw new Error("生成失败，请重试");
+  }, onCancel: () => { closed++; } }), node => {
     switch (step++) {
       case 0: requestInput(node).props.onChange({ target: { value: "完成交付检查并提交检查记录" } }); break;
       case 1: saving = submit(node); break;
@@ -135,6 +152,9 @@ test("生成失败保留需求并显示错误，不关闭表单", async t => {
   assert.equal(elements(tree, node => node.props.role === "alert")[0].props.children, "生成失败，请重试");
   assert.equal(requestInput(tree).props.disabled, false);
   assert.equal(closed, 0);
+  await submit(tree);
+  assert.deepEqual(requests, ["完成交付检查并提交检查记录", "完成交付检查并提交检查记录"]);
+  assert.equal(closed, 1);
 });
 
 test("新增操作沿用语义 Token 并保留窄屏 44px 操作目标", () => {

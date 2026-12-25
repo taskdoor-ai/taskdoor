@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { register } from "node:module";
 import test from "node:test";
 import React, { createElement } from "react";
@@ -27,7 +27,7 @@ const projection: TaskListProjection = { allTasks: tasks, visibleTasks: tasks, t
 const baseProps = {
   currentUserId: "me",
   filters: { owner: "me", status: "all", tag: "all" } as TaskListFilters,
-  members: [{ id: "me", name: "当前成员", email: "me@example.com" }],
+  members: [{ id: "me", name: "当前成员", email: "me@example.com", role: "成员" }],
   onCreateTask: () => undefined,
   onFiltersChange: () => undefined,
   onManageTags: () => undefined,
@@ -139,53 +139,52 @@ test("明确筛选本人负责时省略重复负责人，其余条件显示负�
   assert.doesNotMatch(html, /aria-label="展开搜索任务"/);
   assert.match(html, /aria-label="搜索任务列表"/);
   assert.doesNotMatch(html, />推荐<\/button>/);
-  assert.doesNotMatch(html, /9月10日截止/);
   assert.match(html, /进行中/);
   assert.doesNotMatch(html, /负责人：当前成员/);
   assert.match(html, /aria-label="状态：进行中"/);
-  assert.doesNotMatch(html, /<time\b/);
+  assert.match(html, /<time[^>]*class="task-list-row-deadline"[^>]*dateTime="2026-09-10"/i);
   assert.doesNotMatch(html, /任务标签|task-list-row-secondary|task-status-badge/);
   assert.match(html, /任务 first的更多操作/);
   assert.equal((html.match(/data-task-id="first"/g) ?? []).length, 1);
   assert.doesNotMatch(html, /task-workspace-tag-group|不应挤进左侧的长目标/);
-  assert.match(html.match(/<button[^>]*data-task-id="first"[^>]*>/)?.[0] ?? "", /aria-current="page"/);
+  assert.match(html, /<div class="task-workspace-row" aria-current="page">(?:(?!<\/li>)[\s\S])*?<button[^>]*data-task-id="first"/);
   for (const condition of [{}, { participantIsMe: true }, { ownerIsMe: true, ownerIds: ["other"] }, { ownerIsMe: true, includeUnassigned: true }]) {
     const teamHtml = await renderList({ filters: { ...baseProps.filters, ...condition } });
     assert.match(teamHtml, /负责人：当前成员/);
     assert.match(teamHtml, /class="person-avatar /);
     assert.match(teamHtml, /data-person-preview-trigger="avatar"/);
     assert.doesNotMatch(teamHtml.match(/<button[^>]*data-task-id="first"[^>]*>[\s\S]*?<\/button>/)?.[0] ?? "", /person-avatar/, "人员卡片入口独立于打开任务按钮");
-    assert.doesNotMatch(teamHtml, /<time\b/);
+    assert.match(teamHtml, /<time[^>]*class="task-list-row-deadline"[^>]*dateTime="2026-09-10"/i);
   }
 });
-test("更新时间和创建时间继续用于描述与排序，不在任务行渲染可见时间", async () => {
-  const yesterday = new Date();
-  yesterday.setDate(yesterday.getDate() - 1);
-  yesterday.setHours(18, 10, 0, 0);
-  const item = task("timed", { updatedAt: yesterday.toISOString(), createdAt: "今天 08:05" });
+test("切换排序时更新读屏描述，无截止日期时不显示时间列", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-24T10:00:00Z") });
+  const item = task("timed", { updatedAt: "2026-12-24T08:00:00Z", createdAt: "2026-12-24T05:00:00Z" });
   const patch = { projection: { ...projection, allTasks: [item], visibleTasks: [item] } };
-  const updated = await renderList(patch);
-  assert.doesNotMatch(updated, /<time\b/);
-  assert.match(updated, /最后更新：昨天 18:10/);
-  const created = await renderList({ ...patch, filters: { ...baseProps.filters, sort: "created" } });
-  assert.doesNotMatch(created, /<time\b/);
-  assert.match(created, /创建时间：08:05/);
+  for (const [sort, description] of [["recent", "最后更新: 2小时前"], ["created", "创建时间: 5小时前"]] as const) {
+    const html = await renderList({ ...patch, filters: { ...baseProps.filters, sort } });
+    const label = html.match(/<span class="sr-only" id="task-row-description-timed">([^<]*)<\/span>/)?.[1];
+    assert.ok(label?.includes(description), label);
+    assert.doesNotMatch(html.replace(/<span class="sr-only"[^>]*>[^<]*<\/span>/g, ""), /<time\b|最后更新:|创建时间:/);
+  }
 });
 test("任务标签不占据任务行，但仍可作为筛选条件", async () => {
   const item = task("multi", { labels: ["制作", "发布", "制作", "审核", "沟通"] });
   const html = await renderList({ filters: { ...baseProps.filters, tags: ["制作"] }, projection: { ...projection, allTasks: [item], visibleTasks: [item] } });
   const row = html.match(/<li class="task-workspace-row-entry"[\s\S]*?<\/li>/)?.[0] ?? "";
+  assert.ok(row.includes('data-task-id="multi"'));
   assert.doesNotMatch(row, /制作|发布|审核|沟通|ad-tag-badge/);
-  assert.match(html, /筛选任务：已选 1 项条件/);
+  assert.match(html, /aria-label="筛选任务 \(1\)"/);
+  assert.match(html, /class="task-filter-count">1<\/span>/);
   assert.doesNotMatch(html, /已选筛选条件|清除标签筛选：制作/);
   assert.equal((html.match(/data-task-id="multi"/g) ?? []).length, 1);
 });
 test("未分配任务明确显示空缺，不把拟负责人当成正式负责人", async () => {
   const item = task("unassigned", { ownerId: "", proposedOwnerId: "me", createdBy: "me", updatedAt: "导入时" });
   const html = await renderList({ filters: { ...baseProps.filters, view: "all" }, projection: { ...projection, allTasks: [item], visibleTasks: [item] } });
-  assert.match(html, /负责人：未分配/);
+  assert.match(html, /负责人：暂不分配/);
   assert.doesNotMatch(html, /负责人：当前成员/);
-  assert.match(html, /最后更新：时间未知/);
+  assert.match(html, /最后更新: 时间未知/);
   assert.doesNotMatch(html, /<time\b|>—<\/time>/);
 });
 test("推荐页不错误高亮某个任务，空筛选保留恢复入口", async () => {
@@ -234,98 +233,136 @@ test("任务搜索提示在空框中常显，搜索框与右侧筛选、排序�
   assert.match(selected, /aria-label="清除搜索"/);
 });
 
-test("多条件筛选统一入口，保留状态与排序快捷操作", async () => {
+test("列表工具栏提供筛选与排序，侧栏状态不重复计入筛选角标", async () => {
   const html = await renderList();
-  assert.doesNotMatch(html, /task-list-views|task-list-view-count/);
   assert.match(html, /aria-label="筛选任务"/);
-  assert.match(html, /aria-label="筛选状态：全部状态"/);
-  assert.doesNotMatch(html, /task-list-status-filters/);
-  assert.match(html, /aria-label="任务排序：最近更新"/);
-  const selected = await renderList({ filters: { ...baseProps.filters, statuses: ["已阻塞", "进行中"], tags: ["制作"] } });
-  assert.match(selected, /aria-label="筛选状态：已阻塞、进行中"/);
-  assert.match(selected, />2 个状态</);
-  assert.match(selected, /aria-label="筛选任务：已选 3 项条件"/);
-  assert.match(selected, /class="task-filter-count">3<\/span>/);
-  assert.doesNotMatch(selected, /已选筛选条件|清除标签筛选|清除状态筛选/);
-  const incomplete = await renderList({ filters: { ...baseProps.filters, completion: "open" } });
-  assert.match(incomplete, /aria-label="筛选状态：待开始、进行中、已阻塞"/);
-  assert.doesNotMatch(incomplete, /筛选状态：未完成/, "旧未完成范围用对应的具体状态表示");
+  assert.match(html, /aria-label="任务排序: 最近更新"/);
+  assert.doesNotMatch(html, /task-list-views|task-list-view-count|task-list-status-filters|筛选状态|task-filter-count/);
+  const selected = await renderList({ filters: { ...baseProps.filters, statuses: ["已阻塞"], tags: ["制作"], deadline: { preset: "today" }, sort: "created" } });
+  assert.match(selected, /aria-label="任务排序: 最新创建"/);
+  assert.match(selected, /aria-label="筛选任务 \(2\)"/);
+  assert.match(selected, /class="task-filter-count">2<\/span>/);
+  assert.doesNotMatch(selected, /已选筛选条件|清除标签筛选|筛选状态/);
 });
 
-test("清除全部筛选置于已选条件栏右侧，不占用顶部或独立底栏", () => {
-  const source = readFileSync(new URL("../src/features/tasks/components/TaskListFilterPanel.tsx", import.meta.url), "utf8");
-  const selectionStart = source.indexOf('className="task-filter-selection"');
-  const selectionEnd = source.indexOf("\n      </div>}", selectionStart);
-  assert.ok(selectionStart >= 0 && selectionEnd > selectionStart);
-  const selection = source.slice(selectionStart, selectionEnd);
-  assert.match(selection, /task-filter-reset-all/);
-  assert.match(selection, />清除全部<\/button>/);
-  assert.doesNotMatch(source, /!selectedCategory && renderResetAllButton\(\)/);
-  assert.doesNotMatch(source, /task-filter-detail-heading[^\n]*renderResetAllButton\(\)/);
-  assert.doesNotMatch(source, /task-filter-menu-footer/);
+const memberFilters: TaskListFilters = {
+  ...baseProps.filters, ownerIds: ["me"], participantIds: ["former"], includeUnknownCreator: true, deadline: { preset: "today" },
+};
+
+test("收起筛选器时统计负责人、不可用参与者和截止日期，不展示条件栏", async () => {
+  const html = await renderList({ filters: memberFilters });
+  assert.match(html, /aria-label="筛选任务 \(3\)"/);
+  assert.match(html, /class="task-filter-count">3<\/span>/);
+  assert.doesNotMatch(html, /标题与目标|已选筛选条件|task-filter-condition-chip|清除全部筛选/);
 });
 
-test("收起筛选器后仅统计可见条件，旧人员条件不占用数量或列表空间", async () => {
-  const html = await renderList({ filters: { ...baseProps.filters, ownerIds: ["me"], participantIds: ["former"], includeUnknownCreator: true, deadline: { preset: "today" } } });
-  assert.match(html, /筛选任务：已选 1 项条件/);
-  assert.match(html, /class="task-filter-count">1<\/span>/);
-  assert.doesNotMatch(html, /标题与目标/);
-  assert.doesNotMatch(html, /已选筛选条件|task-filter-condition-chip|清除全部筛选/);
+test("展开筛选后保留可清除的不可用成员，条件栏末尾的清除全部重置筛选", async () => {
+  const { TaskListTools } = await import("../src/features/tasks/components/TaskListTools.tsx");
+  const { TaskListFilterPanel } = await import("../src/features/tasks/components/TaskListFilterPanel.tsx");
+  const { PopoverContent } = await import("../src/shared/ui/popover.tsx");
+  const changes: TaskListFilters[] = [];
+  let reset: (() => void) | undefined;
+  function Capture() {
+    const tools = TaskListTools({ ...baseProps, filters: memberFilters, touch: false, onFiltersChange: filters => changes.push(filters) });
+    const filter = React.Children.toArray(tools.props.children).find(child => React.isValidElement(child) && child.type === TaskListFilterPanel);
+    assert.ok(React.isValidElement<React.ComponentProps<typeof TaskListFilterPanel>>(filter));
+    const menu = TaskListFilterPanel(filter.props);
+    // 服务端渲染不挂载弹层，单独渲染其内容并保留真实的重置事件。
+    const panel = React.Children.toArray(menu.props.children).find(child => React.isValidElement(child) && child.type === PopoverContent);
+    assert.ok(React.isValidElement<{ children: React.ReactNode }>(panel));
+    const selection = React.Children.toArray(panel.props.children).find(child =>
+      React.isValidElement<{ role?: string }>(child) && child.props.role === "region");
+    assert.ok(React.isValidElement<{ children: React.ReactNode }>(selection));
+    const button = React.Children.toArray(selection.props.children).at(-1);
+    assert.ok(React.isValidElement<{ onClick: () => void }>(button));
+    reset = button.props.onClick;
+    return createElement(React.Fragment, null, panel.props.children);
+  }
+  const html = renderToStaticMarkup(createElement(I18nProvider, { initialLocale: "zh-CN", children: createElement(Capture) }));
+  assert.match(html, /class="task-filter-selection"[\s\S]*<button[^>]*task-filter-reset-all[^>]*>清除全部<\/button><\/div>$/);
+  assert.equal(html.match(/task-filter-reset-all/g)?.length, 1);
+  assert.doesNotMatch(html, /task-filter-menu-footer/);
+  assert.equal(html.match(/class="task-filter-condition-chip"/g)?.length, 3);
+  assert.match(html, /<button[^>]*aria-label="[^"]*不可用成员"[^>]*class="task-filter-chip-remove"/);
+  assert.ok(reset);
+  reset();
+  assert.equal(changes.length, 1);
+  assert.deepEqual(changes[0].ownerIds, []);
+  assert.deepEqual(changes[0].participantIds, []);
+  assert.equal(changes[0].deadline, undefined);
+  assert.doesNotMatch(await renderList({ filters: changes[0] }), /task-filter-count/);
 });
+
+function taskIds(html: string) {
+  return [...html.matchAll(/data-task-id="([^"]+)"/g)].map(match => match[1]);
+}
+
+async function renderWorkspace(nodes: TaskNode[], filters: TaskListFilters, query = "") {
+  const { TaskWorkspace } = await import("../src/features/tasks/components/TaskWorkspace.tsx");
+  const { WorkspaceNavigation } = await import("../src/app/workspace/components/WorkspaceNavigation.tsx");
+  const noop = () => undefined;
+  const props = { filters, nodes, query, tagDefinitions: tags };
+  const sidebar = createElement(WorkspaceNavigation, {
+    ...props, activeSection: "tasks", activeTeamId: "team", teams: [], theme: "light", userId: "me", userProfile: { name: "当前成员" },
+    onOpenRecycleBin: noop, onOpenFavorites: noop, onConnectAi: noop, onCreateTask: noop, onOpenPersonalCenter: noop,
+    onTeamChange: noop, toggleTheme: noop, onFiltersChange: noop, showDemoNotifications: false,
+  });
+  const list = createElement(TaskWorkspace, { ...baseProps, ...props, hidden: false, workbench: null });
+  const render = (children: React.ReactNode) => renderToStaticMarkup(createElement(I18nProvider, { initialLocale: "zh-CN", children }));
+  const nav = render(sidebar).match(/<nav\b[^>]*>[\s\S]*?<\/nav>/)?.[0] ?? "";
+  const pressed = [...nav.matchAll(/<button[^>]*aria-pressed="true"[^>]*>[\s\S]*?<span>([^<]+)<\/span>/g)].map(match => match[1]);
+  const html = render(list);
+  return { html, pressed, ids: taskIds(html) };
+}
 
 test("普通列表默认展示团队全部，旧个人范围不再隐藏任务", async () => {
-  const { TaskWorkspace } = await import("../src/features/tasks/components/TaskWorkspace.tsx");
   const nodes = [
     task("owned", { name: "发布 A", participantIds: ["me"], labels: ["制作"] }),
     task("done", { name: "发布 B", status: "已完成", labels: ["制作"] }),
     task("participating", { name: "发布 C", ownerId: "other", participantIds: ["me"], labels: ["制作"] }),
     task("other", { name: "其他任务", ownerId: "other" }),
   ];
-  const render = (filters: TaskListFilters, query = "") => renderToStaticMarkup(createElement(TaskWorkspace, { ...baseProps, query, filters, nodes, tagDefinitions: tags, hidden: false, workbench: null }));
   for (const view of [undefined, "owned", "participating"] as const) {
-    const html = render({ ...baseProps.filters, view });
-    assert.equal((html.match(/data-task-id=/g) ?? []).length, 4);
-    assert.match(html, /aria-label="任务范围：全部任务"/);
+    const { html, pressed, ids } = await renderWorkspace(nodes, { ...baseProps.filters, view });
+    assert.deepEqual(pressed, ["全部任务", "全部状态"]);
+    assert.deepEqual(ids.sort(), ["done", "other", "owned", "participating"]);
+    assert.match(html, /aria-label="任务列表"/);
     assert.doesNotMatch(html, /task-list-view-count/);
     assert.match(html, /负责人：other/);
   }
-  const filtered = render({ ...baseProps.filters, view: "owned", statuses: ["进行中"], tags: ["制作"] }, "发布");
-  assert.equal((filtered.match(/data-task-id=/g) ?? []).length, 2);
-  assert.match(filtered, /筛选任务：已选 2 项条件/);
+  const filtered = await renderWorkspace(nodes, { ...baseProps.filters, view: "owned", statuses: ["进行中"], tags: ["制作"] }, "发布");
+  assert.deepEqual(filtered.ids.sort(), ["owned", "participating"]);
+  assert.deepEqual(filtered.pressed, ["全部任务", "进行中"]);
+  assert.match(filtered.html, /aria-label="筛选任务 \(1\)"/);
 });
 
 test("工作区保留明确的参与人我与状态条件，清除后恢复全部", async () => {
-  const { TaskWorkspace } = await import("../src/features/tasks/components/TaskWorkspace.tsx");
   const nodes = [task("owned"), task("participating", { ownerId: "other", participantIds: ["me"] }), task("done", { ownerId: "other", participantIds: ["me"], status: "已完成" }), task("unassigned", { ownerId: "", createdBy: "me" })];
-  const render = (filters: TaskListFilters) => renderToStaticMarkup(createElement(TaskWorkspace, { ...baseProps, filters, nodes, tagDefinitions: tags, hidden: false, workbench: null }));
-  const selected: TaskListFilters = { ...baseProps.filters, view: "owned", participantIsMe: true, completion: "open" };
-  const html = render(selected);
-  assert.deepEqual([...html.matchAll(/data-task-id="([^"]+)"/g)].map(match => match[1]), ["participating"]);
-  assert.match(html, /任务范围：我参与的/);
-  assert.match(html, /筛选任务：已选 3 项条件/);
-  assert.match(html, /筛选状态：待开始、进行中、已阻塞/);
-  const all = render({ ...selected, ...clearedTaskListConditions });
-  assert.equal((all.match(/data-task-id=/g) ?? []).length, 4);
-  assert.match(all, /负责人：未分配/);
+  const filters: TaskListFilters = { ...baseProps.filters, view: "owned", participantIsMe: true, completion: "open" };
+  const selected = await renderWorkspace(nodes, filters);
+  assert.deepEqual(selected.ids, ["participating"]);
+  assert.deepEqual(selected.pressed, ["我参与的", "进行中"]);
+  assert.doesNotMatch(selected.html, /task-filter-count/);
+  const all = await renderWorkspace(nodes, { ...filters, ...clearedTaskListConditions });
+  assert.deepEqual(all.ids.sort(), ["done", "owned", "participating", "unassigned"]);
+  assert.deepEqual(all.pressed, ["全部任务", "全部状态"]);
+  assert.match(all.html, /负责人：暂不分配/);
 });
 
-
-test("任务范围快捷切换结果，不重复计入高级筛选，状态仍可组合", async () => {
-  const { TaskWorkspace } = await import("../src/features/tasks/components/TaskWorkspace.tsx");
+test("侧栏任务范围和状态可组合，列表结果同步且不重复计入高级筛选", async () => {
   const nodes = [task("owned"), task("participating", { ownerId: "other", participantIds: ["me"] }), task("done", { ownerId: "other", participantIds: ["me"], status: "已完成" })];
-  const render = (scope: TaskListFilters["scope"], statuses: string[] = []) => renderToStaticMarkup(createElement(TaskWorkspace, { ...baseProps, filters: { ...baseProps.filters, scope, statuses }, nodes, tagDefinitions: tags, hidden: false, workbench: null }));
-  const all = render("all");
-  assert.equal((all.match(/data-task-id=/g) ?? []).length, 3);
-  assert.doesNotMatch(all, /筛选任务：已选|task-filter-count/);
-  assert.match(all, /aria-label="任务范围：全部任务"/);
-  const owned = render("owned");
-  assert.deepEqual([...owned.matchAll(/data-task-id="([^"]+)"/g)].map(match => match[1]), ["owned"]);
-  assert.match(owned, /aria-label="任务范围：我负责的"[^>]*data-filtered="true"/);
-  assert.doesNotMatch(owned, /筛选任务：已选|task-filter-count/);
-  const participating = render("participating", ["进行中"]);
-  assert.deepEqual([...participating.matchAll(/data-task-id="([^"]+)"/g)].map(match => match[1]), ["participating"]);
-  assert.match(participating, /aria-label="任务范围：我参与的"[^>]*data-filtered="true"/);
-  assert.match(participating, /筛选任务：已选 1 项条件/);
+  for (const [scope, label, statuses, expected] of [
+    ["all", "全部任务", [], ["done", "owned", "participating"]],
+    ["owned", "我负责的", [], ["owned"]],
+    ["participating", "我参与的", [], ["done", "participating"]],
+    ["participating", "我参与的", ["进行中"], ["participating"]],
+    ["participating", "我参与的", ["已完成"], ["done"]],
+  ] as const) {
+    const { html, ids, pressed } = await renderWorkspace(nodes, { ...baseProps.filters, scope, statuses: [...statuses] });
+    assert.deepEqual(pressed, [label, statuses[0] ?? "全部状态"]);
+    assert.deepEqual(ids.sort(), expected);
+    assert.doesNotMatch(html, /task-filter-count|task-scope-switch|筛选状态/);
+  }
 });
 
 test("任务列表搜索的清除区仅在有输入时出现，英文层级视图空框显示 Search", async () => {

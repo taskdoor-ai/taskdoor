@@ -76,18 +76,29 @@ test("讨论附件在原讨论页打开唯一预览实例，保留固定版本�
   assert.equal(explorers[0].props.preserveFocusedDirectory, true);
 }));
 
-test("活动来源和文件通知继续进入文件页，不复用讨论返回焦点", () => withBrowser(() => {
+test("活动打开指定版本，保留活动页和返回焦点", () => withBrowser(trigger => {
   let opened = false;
   const activityTask = { ...task, activities: [{ id: "status", type: "status-change" as const, author: "周岚", message: "更新状态", time: "刚刚" }] };
   const tree = capture(() => TaskDetail({ task: activityTask, taskId: "activity-preview", members: [], tags: [], tagDefinitions: [], initialAttentionTarget: { kind: "activity", targetId: "status" } }), current => {
     if (opened) return;
     opened = true;
-    elements(current, item => item.type === TaskActivityLog)[0].props.onOpenFile(file.id, 1);
+    elements(current, item => item.type === TaskActivityLog)[0].props.onOpenFile(file.id, 1, trigger);
   });
-  assert.equal(elements(tree, item => item.props.id === "task-detail-panel-files")[0].props.hidden, false);
-  assert.equal(elements(tree, item => item.type === TaskFileExplorer)[0].props.focusedTrigger ?? null, null);
+  assert.equal(elements(tree, item => item.props.id === "task-detail-panel-activity").length, 1);
+  assert.equal(elements(tree, item => item.props.id === "task-detail-panel-files")[0].props.hidden, true);
+  const explorer = elements(tree, item => item.type === TaskFileExplorer)[0];
+  assert.equal(explorer.props.focusedFileId, file.id);
+  assert.equal(explorer.props.focusedVersion, 1);
+  assert.equal(explorer.props.focusedTrigger, trigger);
+  assert.equal(explorer.props.preserveFocusedDirectory, true);
+}));
+
+test("文件通知直接定位到文件页，不复用活动或讨论的返回焦点", () => withBrowser(() => {
   const notification = capture(() => TaskDetail({ task, taskId: "notification-preview", members: [], tags: [], tagDefinitions: [], initialAttentionTarget: { kind: "file", targetId: file.id } }));
   assert.equal(elements(notification, item => item.props.id === "task-detail-panel-files")[0].props.hidden, false);
+  const explorer = elements(notification, item => item.type === TaskFileExplorer)[0];
+  assert.equal(explorer.props.focusedFileId, file.id);
+  assert.equal(explorer.props.focusedTrigger, null);
 }));
 
 test("讨论来源预览关闭回原附件，打开时不切换文件浏览器目录", () => withBrowser(trigger => {
@@ -108,11 +119,28 @@ test("只读上传文件不展示版本或历史入口，在线文档旧引用�
     const notice = elements(tree, item => item.props.className === "task-file-reference-version")[0];
     assert.ok(notice, "legacy source mismatch must remain explicit");
     const html = renderToStaticMarkup(createElement(I18nProvider, { initialLocale: "zh-CN", children: notice }));
-    if (versioned) assert.match(html, /v2.*v7/);
-    else assert.doesNotMatch(html, /v2|v7|最新版本/);
+    assert.equal(notice.props.role, "status");
+    assert.match(html, versioned ? /v2 暂不可用。.*查看最新版本/ : /附件引用的原文件内容暂不可用。.*查看当前文件/);
+    if (!versioned) assert.doesNotMatch(html, /v2|v7|最新版本/);
+    assert.equal(elements(tree, item => item.props.className === "task-file-newer-version").length, 0);
     assert.equal(elements(tree, item => item.type === TaskFileViewer).length, 0, "missing historical content must not be replaced with current content");
     assert.equal(source.version, 7);
   }
+}));
+
+test("旧版快照缺失时，明确选择查看最新版本才显示当前正文", () => withBrowser(() => {
+  const source = { ...file, parentId: null, name: "说明.md", version: 7, content: "仅在最新版可见" };
+  let switched = false;
+  const tree = capture(() => TaskFileExplorer({ files: [source], focusedFileId: source.id, focusedVersion: 2, taskId: "missing-version", currentUser: "周岚" }), current => {
+    if (switched) return;
+    assert.equal(elements(current, item => item.type === TaskFileViewer).length, 0);
+    switched = true;
+    elements(current, item => item.props.children === "查看最新版本")[0].props.onClick();
+  });
+  const viewer = elements(tree, item => item.type === TaskFileViewer)[0];
+  assert.equal(viewer.props.file.version, 7);
+  assert.equal(viewer.props.file.content, source.content);
+  assert.equal(elements(tree, item => item.props.className === "task-file-reference-version").length, 0);
 }));
 
 test("普通与回复草稿附件都交回任务预览入口，不改变未发布草稿", () => {
