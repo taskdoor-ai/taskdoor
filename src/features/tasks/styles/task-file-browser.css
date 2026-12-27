@@ -1,8 +1,9 @@
 .task-file-directory-browser {
   --task-file-size-column: 72px;
-  --task-file-updated-column: 132px;
+  --task-file-updated-column: 116px;
+  --task-file-author-column: 28px;
   --task-file-action-column: 32px;
-  --task-file-row-gap: 10px;
+  --task-file-row-gap: 12px;
   display: block;
   width: 100%;
   min-width: 0;
@@ -28,8 +29,6 @@
 .task-file-browser-items .task-file-browser-thumbnail { display: grid; flex: 0 0 36px; width: 36px; height: 28px; border-radius: 4px; place-items: center; overflow: hidden; }
 .task-file-browser-items .task-file-glyph { flex-basis: 20px; width: 20px; height: 20px; }
 .task-file-browser-items .task-file-thumbnail:not([data-cover-ready]) { background: transparent; }
-.task-file-browser-items .task-file-thumbnail-play { right: 1px; bottom: 1px; width: 14px; height: 14px; }
-.task-file-browser-items .task-file-thumbnail-play svg { width: 8px; height: 8px; }
 .task-file-browser-item-label { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: 3px; font-size: 14px; }
 .task-file-browser-item-label > small { overflow: hidden; color: var(--ad-ink-tertiary); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .task-file-browser-meta { flex: 0 0 auto; color: var(--ad-ink-tertiary); font-size: 12px; }
@@ -37,31 +36,56 @@
 .task-file-explorer.task-file-browser-shell { display: block; min-height: 360px; height: auto; overflow: visible; }
 .task-file-preview-dialog[data-slot="dialog-content"] { display: flex; flex-direction: column; width: calc(100vw - 48px); max-width: 1440px; height: calc(100dvh - 48px); max-height: none; padding: 0; gap: 0; overflow: hidden; }
 .task-file-preview-dialog .task-file-toolbar-context { flex: 1 1 0; }
-.task-file-toolbar-context:has(.task-file-newer-version) { align-items: center; gap: 10px; }
+.task-file-toolbar-context:has(.task-file-newer-version) { align-items: center; gap: 6px; }
 .task-file-preview-title:has(+ .task-file-newer-version) { padding-inline-end: 0; }
-.task-file-preview-title:has(+ .task-file-newer-version) .task-file-preview-version {
+.task-file-preview-version {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--ad-border);
+  background: var(--ad-surface-quiet);
   color: var(--ad-ink-secondary);
-  font-size: var(--ad-text-label);
+  font-size: 11.5px;
   font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 .task-file-toolbar-context .task-file-newer-version {
   flex: none;
-  padding-inline: 10px;
-  border-radius: var(--ad-radius-tag);
-  font-size: var(--ad-text-label);
+  gap: 3px;
+  height: 22px;
+  /* CJK ink sits above the Latin-metric line box; 1px top padding + line-height 1 recentres it at DPR 1 and 2. */
+  padding: 1px 8px 0;
+  border-radius: 999px;
+  background-clip: border-box;
+  font-size: 12px;
+  line-height: 1;
   font-weight: 500;
-  color: color-mix(in srgb, var(--ad-accent-ink) 88%, var(--ad-ink));
-  background-color: color-mix(in srgb, var(--ad-accent-ink) 11%, var(--ad-surface));
+  color: var(--ad-accent-ink);
+  background-color: transparent;
+}
+.task-file-toolbar-context .task-file-newer-version svg {
+  margin-top: -1px;
+  transition: transform 140ms ease;
 }
 .task-file-newer-version:is(:hover, :focus-visible) {
-  color: color-mix(in srgb, var(--ad-accent-ink) 81%, var(--ad-ink));
-  background-color: color-mix(in srgb, var(--ad-accent-ink) 15%, var(--ad-surface));
+  color: var(--ad-accent-ink);
+  background-color: color-mix(in srgb, var(--ad-accent-ink) 9%, transparent);
+}
+.task-file-newer-version:is(:hover, :focus-visible) svg {
+  transform: translateX(2px);
 }
 .task-file-newer-version:active {
-  color: color-mix(in srgb, var(--ad-accent-ink) 75%, var(--ad-ink));
-  background-color: color-mix(in srgb, var(--ad-accent-ink) 19%, var(--ad-surface));
+  color: var(--ad-accent-ink);
+  background-color: color-mix(in srgb, var(--ad-accent-ink) 14%, transparent);
 }
-.task-file-preview-dialog .task-file-preview-title { display: flex; align-items: center; white-space: pre; min-width: 0; margin: 0; overflow: hidden; font-size: 14px; font-weight: 550; }
+@media (prefers-reduced-motion: reduce) {
+  .task-file-toolbar-context .task-file-newer-version svg { transition: none; }
+  .task-file-newer-version:is(:hover, :focus-visible) svg { transform: none; }
+}
+.task-file-preview-dialog .task-file-preview-title { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; overflow: hidden; font-size: 14px; font-weight: 550; }
 .task-file-preview-dialog .task-file-explorer-preview { display: flex; flex: 1; width: 100%; min-height: 0; overflow: hidden; }
 .task-file-preview-dialog .task-file-editor-toolbar { position: static; border-bottom: 1px solid var(--ad-border-soft); background: var(--ad-surface); }
 .task-file-preview-dialog .task-file-editor-body { display: flex; flex: 1; min-height: 0; overflow: hidden; }

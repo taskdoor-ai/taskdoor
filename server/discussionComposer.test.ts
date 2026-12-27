@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { setImmediate } from "node:timers/promises";
 import { register } from "node:module";
 import test from "node:test";
+import postcss from "postcss";
 import React, { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { OnChangePlugin } from "@lexical/react/LexicalOnChangePlugin";
@@ -84,6 +86,14 @@ test("只有 ⌘/Ctrl+Enter 提交，Enter 换行且中文输入法不会触发�
   assert.equal(isDiscussionSubmitShortcut({ ...event, ctrlKey: true, isComposing: true }), false);
   assert.equal(isDiscussionSubmitShortcut({ ...event, metaKey: true, keyCode: 229 }), false);
   assert.equal(isDiscussionSubmitShortcut({ ...event, metaKey: true }, true), false);
+});
+
+test("仅普通讨论空稿收起，恢复正文和附件时展开", () => {
+  const props = { collapsedPlaceholder: "聊聊这项任务…" };
+  assert.match(capture(props).html, /data-collapsed="true"/);
+  assert.doesNotMatch(capture().html, /data-collapsed="true"/);
+  assert.doesNotMatch(capture(props, editorState("草稿")).html, /data-collapsed="true"/);
+  assert.doesNotMatch(capture({ ...props, initialValue: { body: "", mentions: [], attachments: [{ id: "a", name: "a.md", kind: "file", parentId: null, updatedAt: "" }] } }).html, /data-collapsed="true"/);
 });
 
 test("共享编辑器无需 window 即可 SSR，统一附件入口并在有输入时显示键盘说明", () => {
@@ -234,4 +244,56 @@ test("已挂载编辑器带入标注草稿时同步 Lexical，重复 ID 不追�
   capture({ draftKey, onSubmit: draft => { retry.push(draft); } }).submit();
   await setImmediate();
   assert.deepEqual(retry, sent, "失败后正文、提及与附件全部保留");
+});
+
+test("bottom and inline discussion composers keep editor, attachment names and errors unclipped", () => {
+  const readRule = (relativePath: string, selector: string) => {
+    const root = postcss.parse(readFileSync(new URL(relativePath, import.meta.url), "utf8"));
+    const decls = new Map<string, string>();
+    root.walkRules(rule => {
+      if (rule.selector.split(",").map(item => item.trim()).includes(selector)) {
+        rule.walkDecls(decl => decls.set(decl.prop, decl.value));
+      }
+    });
+    return decls;
+  };
+
+  const bottomComposer = readRule("../src/features/tasks/styles/task-discussion-feed.css", ".task-discussion-compose-content > .discussion-composer");
+  assert.equal(bottomComposer.get("max-height"), undefined, "底部输入卡片不硬限总高，避免附件和报错挤压编辑区");
+
+  const bottomEditor = readRule("../src/features/tasks/styles/task-discussion-feed.css", ".task-discussion-compose-content > .discussion-composer .discussion-composer-editor");
+  assert.equal(bottomEditor.get("min-height"), "56px", "展开态编辑区保底 56px，防止提示语顶部被裁切");
+  assert.equal(bottomEditor.get("max-height"), "154px", "纯正文场景仍增高至约 200px 后由编辑区内部滚动");
+
+  const collapsedEditor = readRule("../src/features/tasks/styles/task-discussion-feed.css", ".task-discussion-compose-content > .discussion-composer[data-collapsed] .discussion-composer-editor");
+  assert.equal(collapsedEditor.get("min-height"), "0", "收起态编辑区释放最小高度，保持 46px 单行");
+
+  const bottomAttachments = readRule("../src/features/tasks/styles/task-discussion-feed.css", ".task-discussion-compose-content > .discussion-composer .discussion-composer-attachments");
+  assert.equal(bottomAttachments.get("overflow-x"), "auto", "底部附件区改为单行横向滚动，避免第二行被截断");
+  assert.equal(bottomAttachments.get("overflow-y"), "hidden");
+
+  const inlineComposer = readRule("../src/features/tasks/styles/task-discussion-feed.css", ".task-discussion-inline-reply > .discussion-composer");
+  assert.equal(inlineComposer.get("max-height"), undefined, "行内回复框不硬限总高");
+
+  const inlineEditor = readRule("../src/features/tasks/styles/task-discussion-feed.css", ".task-discussion-inline-reply .discussion-composer-editor");
+  assert.equal(inlineEditor.get("min-height"), "64px", "行内回复编辑区保底 64px");
+
+  const inlineAttachments = readRule("../src/features/tasks/styles/task-discussion-feed.css", ".task-discussion-inline-reply .discussion-composer-attachments");
+  assert.equal(inlineAttachments.get("overflow-x"), "auto", "行内回复附件区单行横向滚动");
+
+  const composerAttachments = readRule("../src/features/tasks/styles/discussion-composer.css", ".discussion-composer-attachments");
+  assert.equal(composerAttachments.get("flex-wrap"), "nowrap", "草稿附件保持单行排布");
+
+  const composerCss = readFileSync(new URL("../src/features/tasks/styles/discussion-composer.css", import.meta.url), "utf8");
+  assert.match(composerCss, /\.discussion-composer-attachment:not\(:hover,\s*:focus-within,\s*\[data-status="failed"\]\)\s*\.discussion-composer-attachment-remove/, "桌面端移除按钮默认隐藏、悬停或聚焦及失败态展示");
+  assert.match(composerCss, /\.discussion-composer-attachment::after\s*\{[^}]*box-shadow:\s*inset 0 0 0 1px/, "内描边覆盖在封面裁切边缘之上，防止暗色白边");
+  assert.match(composerCss, /\.discussion-composer-attachment\[data-status="uploading"\]\s*\.discussion-composer-attachment-preview\s*\{[^}]*filter:\s*blur\(2px\)[^}]*scale\(1\.08\)/, "上传中对封面直接模糊并微放大裁切，避免 backdrop-filter 边缘泛白");
+  assert.match(composerCss, /\.discussion-composer-attachment-label\s*\{[^}]*overflow-x:\s*auto/, "草稿附件文件名支持原生横滚与悬停自动滚动");
+  assert.match(composerCss, /\.discussion-composer-attachments-nav/, "多文件溢出时提供左右滚动导航按钮");
+
+  const errorRule = readRule("../src/features/tasks/styles/discussion-composer.css", ".discussion-composer-error");
+  assert.equal(errorRule.get("flex-shrink"), "0", "报错行不被 flex 压缩");
+
+  const splitCss = readFileSync(new URL("../src/features/tasks/styles/task-detail-split.css", import.meta.url), "utf8");
+  assert.doesNotMatch(splitCss, /\.task-discussion-compose\s*>\s*\.discussion-composer/, "清理已失效的旧版直属子选择器规则");
 });

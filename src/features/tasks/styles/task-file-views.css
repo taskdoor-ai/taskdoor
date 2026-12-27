@@ -177,9 +177,9 @@
   padding: 4px 0 4px 8px;
   border-radius: 6px;
 }
-/* The uploader's avatar after the date; the column appears only where the uploader is known. */
-.task-file-folder-list .task-file-folder-open.has-author {
-  grid-template-columns: 36px minmax(0, 1fr) var(--task-file-size-column) var(--task-file-updated-column) 24px;
+/* Reserve the uploader column across the entire list whenever any row has a known uploader so all columns align vertically. */
+.task-file-folder-list:has(.task-file-folder-author) .task-file-folder-open:not(.task-file-match-name) {
+  grid-template-columns: 36px minmax(0, 1fr) var(--task-file-size-column) var(--task-file-updated-column) var(--task-file-author-column);
 }
 .task-file-folder-author {
   display: grid;
@@ -198,7 +198,7 @@
   text-align: end;
 }
 .task-file-folder-updated {
-  text-align: start;
+  text-align: end;
 }
 .task-file-folder-list .task-file-folder-cover {
   width: 36px;
@@ -327,8 +327,8 @@
     grid-template-columns: 36px minmax(0, 1fr) var(--task-file-size-column);
     padding-inline-start: 4px;
   }
-  .task-file-folder-list .task-file-folder-open.has-author {
-    grid-template-columns: 36px minmax(0, 1fr) var(--task-file-size-column) 24px;
+  .task-file-folder-list:has(.task-file-folder-author) .task-file-folder-open:not(.task-file-match-name) {
+    grid-template-columns: 36px minmax(0, 1fr) var(--task-file-size-column) var(--task-file-author-column);
   }
   .task-file-folder-updated {
     display: none;
@@ -346,6 +346,3 @@
     pointer-events: auto;
   }
 }
-
-.task-file-folder-list .task-file-thumbnail-play { right: 1px; bottom: 1px; width: 10px; height: 10px; }
-.task-file-folder-list .task-file-thumbnail-play svg { width: 6px; height: 6px; }

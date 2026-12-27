@@ -46,28 +46,54 @@
 .discussion-composer-cancel { background: transparent; color: var(--ad-ink-secondary); }
 .discussion-composer-cancel:hover:not(:disabled) { background: var(--ad-surface-subtle); }
 .discussion-composer-hint { min-width: 0; margin: 0; padding: 0; color: color-mix(in srgb, var(--ad-tag-gray-ink) 72%, var(--ad-surface)); font-size: var(--ad-text-micro); line-height: 1.6; text-align: right; }
-.discussion-composer-error { margin: 0; padding: 0 var(--ad-space-4) var(--ad-space-3); color: var(--ad-danger); font-size: var(--ad-text-caption); line-height: 1.6; }
-.discussion-composer-quote { display: flex; align-items: flex-start; gap: var(--ad-space-2); margin: var(--ad-space-3) var(--ad-space-4) 0; padding: var(--ad-space-2) var(--ad-space-3); border-left: 2px solid var(--ad-border-strong); background: var(--ad-surface-subtle); font-size: var(--ad-text-caption); }
+.discussion-composer-error { flex-shrink: 0; margin: 0; padding: 0 var(--ad-space-4) var(--ad-space-3); color: var(--ad-danger); font-size: var(--ad-text-caption); line-height: 1.6; }
+.discussion-composer-quote { display: flex; flex-shrink: 0; align-items: flex-start; gap: var(--ad-space-2); margin: var(--ad-space-3) var(--ad-space-4) 0; padding: var(--ad-space-2) var(--ad-space-3); border-left: 2px solid var(--ad-border-strong); background: var(--ad-surface-subtle); font-size: var(--ad-text-caption); }
 .discussion-composer-quote > span { display: grid; flex: 1; gap: var(--ad-space-1); min-width: 0; }
 .discussion-composer-quote strong { color: var(--ad-ink-secondary); font-weight: 500; }
 .discussion-composer-quote > span > span { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--ad-ink-tertiary); white-space: pre-wrap; overflow-wrap: anywhere; }
 .discussion-composer-quote button { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; width: var(--ad-control-height-sm); min-height: var(--ad-control-height-sm); padding: 0; border: 0; border-radius: var(--ad-radius-control); background: transparent; color: var(--ad-ink-tertiary); }
 .discussion-composer-quote button:hover:not(:disabled) { background: var(--ad-surface-subtle); color: var(--ad-ink); }
-.discussion-composer-attachments { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--ad-space-2); margin: 0; padding: 0 var(--ad-space-3) var(--ad-space-2); list-style: none; }
-/* File Card Collections supplies the paper preview and colored format badge. */
-.discussion-composer-attachment { position: relative; display: flex; flex: 0 1 80px; flex-direction: column; align-items: center; gap: var(--ad-space-1); min-width: 0; max-width: 100%; padding: var(--ad-space-1); border-radius: var(--ad-radius-card); background: var(--ad-surface); }
-.discussion-composer-attachment-preview { display: block; width: 100%; height: 56px; object-fit: contain; }
-.discussion-composer-attachment .task-file-thumbnail.discussion-composer-attachment-preview { display: grid; height: 56px; }
-.discussion-composer-attachment-copy { display: grid; align-self: stretch; gap: var(--ad-space-1); min-width: 0; text-align: center; }
-.discussion-composer-attachment-copy strong, .discussion-composer-attachment-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ad-text-caption); font-weight: 500; }
-.discussion-composer-attachment-copy small { color: var(--ad-ink-tertiary); font-size: var(--ad-text-caption); overflow-wrap: anywhere; }
-.discussion-composer-attachment[data-status="failed"] { background: var(--ad-danger-soft); }
+.discussion-composer-attachments-shell { position: relative; flex-shrink: 0; min-width: 0; }
+.discussion-composer-attachments { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: var(--ad-space-2); margin: 0; padding: 4px var(--ad-space-3) var(--ad-space-2); overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; list-style: none; }
+.discussion-composer-attachments::-webkit-scrollbar { display: none; }
+.discussion-composer-attachments-shell[data-scroll-right]:not([data-scroll-left]) .discussion-composer-attachments { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.discussion-composer-attachments-shell[data-scroll-left]:not([data-scroll-right]) .discussion-composer-attachments { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
+.discussion-composer-attachments-shell[data-scroll-left][data-scroll-right] .discussion-composer-attachments { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+.discussion-composer-attachments-nav { position: absolute; top: 50%; z-index: 5; display: inline-grid; width: 24px; height: 24px; place-items: center; padding: 0; border: 1px solid var(--ad-border); border-radius: var(--ad-radius-pill); background: color-mix(in srgb, var(--ad-surface) 92%, transparent); color: var(--ad-ink); box-shadow: 0 2px 8px rgb(0 0 0 / 20%); backdrop-filter: blur(6px); transform: translateY(calc(-50% - 2px)); transition: background-color 140ms ease, border-color 140ms ease; }
+.discussion-composer-attachments-nav:hover { border-color: var(--ad-border-strong); background: var(--ad-surface); }
+.discussion-composer-attachments-nav.is-prev { left: 6px; }
+.discussion-composer-attachments-nav.is-next { right: 6px; }
+/* Single-layer compact card aligned with published discussion attachments.
+   Inset ::after border sits above clipped image pixels to prevent dark-mode white edge seams. */
+.discussion-composer-attachment { position: relative; display: grid; flex: 0 0 112px; width: 112px; grid-template-columns: minmax(0, 1fr); grid-template-rows: 52px auto; overflow: hidden; border-radius: 8px; background: var(--ad-surface-quiet); }
+.discussion-composer-attachment::after { position: absolute; inset: 0; z-index: 3; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--ad-border-soft); content: ""; pointer-events: none; transition: box-shadow 140ms ease; }
+.discussion-composer-attachment:is(:hover, :focus-within)::after { box-shadow: inset 0 0 0 1px var(--ad-border); }
+.discussion-composer-attachment-media { position: relative; width: 100%; height: 52px; overflow: hidden; background: var(--ad-surface-quiet); }
+.discussion-composer-attachment-preview { display: block; width: 100%; height: 100%; border-radius: 0; }
+.discussion-composer-attachment .task-file-thumbnail.discussion-composer-attachment-preview { display: grid; height: 100%; border-radius: 0; }
+.discussion-composer-attachment .task-file-thumbnail-image { object-fit: cover; object-position: top center; }
+.discussion-composer-attachment[data-kind="image"] .task-file-thumbnail-image { object-position: center; }
+.discussion-composer-attachment[data-status="uploading"] .discussion-composer-attachment-preview { filter: blur(2px); transform: scale(1.08); }
+.discussion-composer-attachment-loading { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; background: color-mix(in srgb, var(--ad-surface) 58%, transparent); color: var(--ad-ink-secondary); pointer-events: none; }
+.discussion-composer-attachment-progress { position: absolute; right: 0; bottom: 0; left: 0; height: 2px; overflow: hidden; background: color-mix(in srgb, var(--ad-border-strong) 45%, transparent); }
+.discussion-composer-attachment-progress::after { position: absolute; inset: 0 auto 0 0; width: 42%; border-radius: 2px; background: var(--ad-accent-ink); content: ""; animation: discussion-composer-upload-progress 1.15s ease-in-out infinite; }
+@keyframes discussion-composer-upload-progress { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+.discussion-composer-attachment[data-status="uploading"] .discussion-composer-attachment-copy strong { color: var(--ad-ink-tertiary); }
+.discussion-composer-attachment-copy { display: grid; gap: 2px; min-width: 0; padding: 4px 7px 5px; background: var(--ad-surface-subtle); color: var(--ad-ink-secondary); text-align: left; }
+.discussion-composer-attachment-copy strong, .discussion-composer-attachment-name { display: block; min-width: 0; font-size: 11.5px; font-weight: 400; line-height: 15px; }
+.discussion-composer-attachment-label { display: block; min-width: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; white-space: nowrap; }
+.discussion-composer-attachment-label::-webkit-scrollbar { display: none; }
+.discussion-composer-attachment-copy small { color: var(--ad-ink-tertiary); font-size: 11px; line-height: 14px; overflow-wrap: anywhere; }
+.discussion-composer-attachment[data-status="failed"]::after { box-shadow: inset 0 0 0 1px var(--ad-danger); }
+.discussion-composer-attachment[data-status="failed"] .discussion-composer-attachment-copy { background: var(--ad-danger-soft); }
 .discussion-composer-attachment[data-status="failed"] small { color: var(--ad-danger); }
-.discussion-composer-attachment-remove { position: absolute; top: 2px; right: 2px; z-index: 3; width: 18px; height: 18px; padding: 0; border-radius: var(--ad-radius-pill); background: var(--ad-ink); color: var(--ad-surface); }
+.discussion-composer-attachment-remove { position: absolute; top: 4px; right: 4px; z-index: 4; width: 20px; height: 20px; padding: 0; border: 1px solid rgb(255 255 255 / 18%); border-radius: var(--ad-radius-pill); background: rgb(17 17 20 / 62%); color: #ffffff; backdrop-filter: blur(4px); transition: opacity 140ms ease, background-color 140ms ease; }
 .discussion-composer-attachment-remove svg, .discussion-composer-attachment-retry svg { width: 12px; height: 12px; }
-.discussion-composer-attachment-remove:hover:not(:disabled) { background: var(--ad-ink-secondary); }
-.discussion-composer-attachment [data-slot="file-card"] > .discussion-composer-spinner { position: absolute; bottom: 2px; left: 2px; z-index: 3; color: var(--ad-ink-tertiary); }
-.discussion-composer-attachment-retry { position: absolute; bottom: 2px; left: 2px; z-index: 3; width: 18px; height: 18px; padding: 0; background: var(--ad-danger-soft); color: var(--ad-danger); }
+.discussion-composer-attachment-remove:hover:not(:disabled) { background: rgb(17 17 20 / 84%); color: #ffffff; }
+@media (hover: hover) and (pointer: fine) {
+  .discussion-composer-attachment:not(:hover, :focus-within, [data-status="failed"]) .discussion-composer-attachment-remove { opacity: 0; pointer-events: none; }
+}
+.discussion-composer-attachment-retry { position: absolute; top: 4px; left: 4px; z-index: 4; width: 20px; height: 20px; padding: 0; border-radius: var(--ad-radius-pill); background: var(--ad-danger-soft); color: var(--ad-danger); }
 .discussion-composer-spinner { flex-shrink: 0; animation: discussion-composer-spin .9s linear infinite; }
 @keyframes discussion-composer-spin { to { transform: rotate(360deg); } }
 @media (max-width: 640px) {
@@ -83,9 +109,12 @@
 @media (pointer: coarse) {
   .discussion-composer-attachment button::after { position: absolute; inset: -13px; content: ""; }
 }
-@media (prefers-reduced-motion: reduce) { .discussion-composer-spinner { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .discussion-composer-spinner { animation: none; }
+  .discussion-composer-attachment-progress::after { width: 55%; transform: translateX(0); animation: none; }
+}
 
-.discussion-composer-attachment-name { display: block; min-width: 0; width: 100%; padding: 0; border: 0; border-radius: 2px; background: transparent; color: inherit; text-align: center; }
+.discussion-composer-attachment-name { display: block; min-width: 0; width: 100%; padding: 0; border: 0; border-radius: 2px; background: transparent; color: inherit; text-align: left; }
 .discussion-composer-attachment-name:hover { color: var(--ad-ink); text-decoration: underline; }
 
 /* A participant's discussion notifications: a quiet bell after @ and attachments; it rings once they follow everything. */
