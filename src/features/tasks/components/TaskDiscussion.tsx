@@ -337,7 +337,7 @@ export function TaskDiscussion({ active = true, readable = true, readRequestSequ
     </div>
     {!creatingSubtask && (!mode || replyAtBottom) && <div className="task-discussion-compose" ref={composerRef}>
       <div className="task-discussion-compose-content">
-        {replyAtBottom ? replyInput : <DiscussionComposer toolsAddon={composerTools} actionLabel={d('post')} allowQuote={false} draftInsertion={draftInsertion} draftKey={composerKey} files={files} onPreviewAttachment={onPreviewAttachment} onSubmit={submit} people={people} placeholder={d(referenceTasks?.length ? 'taskCommentHint' : 'composerHint')} referenceTasks={referenceTasks} />}
+        {replyAtBottom ? replyInput : <DiscussionComposer collapsedPlaceholder={locale === "en" ? "Talk about this task…" : "聊聊这项任务…"} toolsAddon={composerTools} actionLabel={d('post')} allowQuote={false} draftInsertion={draftInsertion} draftKey={composerKey} files={files} onPreviewAttachment={onPreviewAttachment} onSubmit={submit} people={people} placeholder={d(referenceTasks?.length ? 'taskCommentHint' : 'composerHint')} referenceTasks={referenceTasks} />}
       </div>
     </div>}
   </div>;

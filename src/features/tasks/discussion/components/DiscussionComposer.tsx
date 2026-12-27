@@ -9,8 +9,8 @@ import { HistoryPlugin } from "@lexical/react/LexicalHistoryPlugin";
 import { OnChangePlugin } from "@lexical/react/LexicalOnChangePlugin";
 import { PlainTextPlugin } from "@lexical/react/LexicalPlainTextPlugin";
 import { $createLineBreakNode, $createParagraphNode, $createTextNode, $getNodeByKey, $getRoot, $getSelection, $isRangeSelection, $isTextNode, $parseSerializedNode, $setSelection, BEFORE_INPUT_COMMAND, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_HIGH, INPUT_COMMAND, KEY_DOWN_COMMAND, PASTE_COMMAND, type EditorState, type LexicalEditor, type RangeSelection, type SerializedEditorState } from "lexical";
-import { FolderOpen, LoaderCircle, Paperclip, RotateCcw, Send, X } from "lucide-react";
-import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { ChevronLeft, ChevronRight, FolderOpen, LoaderCircle, Paperclip, RotateCcw, Send, X } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState, type DragEvent, type ReactNode, type WheelEvent } from "react";
 import { useFocusVisible } from "react-aria/useFocusVisible";
 import type { TaskFileNode } from "@/shared/model/task-model";
 import { ALL_TASK_MEMBERS_MENTION_ID, getTaskFiles, type DiscussionDraft } from "@/features/tasks/lib/task-collaboration";
@@ -19,9 +19,9 @@ import { TASK_FILE_UPLOAD_ACCEPT, validateTaskFileUploads } from "@/features/tas
 import { usePersonOptions } from "@/shared/ui/PersonDirectory";
 import { PersonPicker, type PersonOption } from "@/features/members/components/PersonPicker";
 import { Button } from "@/shared/ui/button";
-import { FileCard, resolveFileCardFormat } from "@/shared/ui/file-card-collections";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
 import { TaskFileThumbnail } from "@/features/tasks/files/components/TaskFileThumbnail";
+import { createHoverScrollController, type HoverScrollController } from "@/features/tasks/files/lib/hover-name-scroll";
 import { DiscussionFileMenu } from "@/features/tasks/discussion/components/DiscussionFileMenu";
 import { $createMentionNode, $isMentionNode, MentionNode } from "@/features/tasks/discussion/components/mention-node";
 import { mergeDiscussionDraft, type DiscussionDraftInsertion } from "@/features/tasks/discussion/lib/discussion-draft-insertion";
@@ -46,6 +46,7 @@ export type DiscussionComposerProps = {
   referenceTasks?: DiscussionReferenceTask[];
   files: TaskFileNode[];
   placeholder?: string;
+  collapsedPlaceholder?: string;
   draftKey?: string;
   initialValue?: DiscussionDraft;
   draftInsertion?: DiscussionDraftInsertion;
@@ -153,18 +154,17 @@ function EditorBridge(props: EditorBridgeProps) {
   return null;
 }
 
-function AttachmentThumbnail({ attachment, actions }: { attachment: DraftAttachment; actions: ReactNode }) {
+function AttachmentThumbnail({ attachment }: { attachment: DraftAttachment }) {
   const node = attachment.node;
   const thumbnailFile: TaskFileNode = node ?? { id: attachment.id, kind: "file", name: attachment.name, mimeType: attachment.file?.type, parentId: null, updatedAt: "", version: 1 };
-  const format = attachment.name.match(/\.([^.]+)$/)?.[1] || node?.format || "file";
-  return <FileCard actions={actions} formatFile={resolveFileCardFormat(format, node?.mimeType ?? attachment.file?.type)} formatLabel={format} preview={<TaskFileThumbnail className="discussion-composer-attachment-preview" file={thumbnailFile} originalBlob={attachment.file} />} size="compact" />;
+  return <TaskFileThumbnail className="discussion-composer-attachment-preview" file={thumbnailFile} originalBlob={attachment.file} />;
 }
 
 export function DiscussionComposer(props: DiscussionComposerProps) {
   return <ComposerSessionView key={props.draftKey ?? "unkeyed-discussion"} {...props} />;
 }
 
-function ComposerSessionView({ header, actionLabel = "发布", autoFocus = false, compact = false, allowQuote = true, showShortcutHint = true, onCancel, onSubmit, onPreviewAttachment, people, referenceTasks, files, placeholder = "写下评论，使用 @ 提及协作者…", draftKey, initialValue, draftInsertion, disabled = false, toolsAddon }: DiscussionComposerProps) {
+function ComposerSessionView({ collapsedPlaceholder, header, actionLabel = "发布", autoFocus = false, compact = false, allowQuote = true, showShortcutHint = true, onCancel, onSubmit, onPreviewAttachment, people, referenceTasks, files, placeholder = "写下评论，使用 @ 提及协作者…", draftKey, initialValue, draftInsertion, disabled = false, toolsAddon }: DiscussionComposerProps) {
   const { isFocusVisible: keyboardFocus } = useFocusVisible({ isTextInput: true });
   const ui = useGlobalUi();
   const d = useDetailCopy();
@@ -183,9 +183,15 @@ function ComposerSessionView({ header, actionLabel = "发布", autoFocus = false
   const submittingRef = useRef(false);
   const composingRef = useRef(false);
   const composerRef = useRef<HTMLDivElement>(null);
+  const attachmentsListRef = useRef<HTMLUListElement>(null);
+  const attachmentNameRefs = useRef(new Map<string, HTMLElement>());
+  const attachmentNameScrollers = useRef(new Map<string, HoverScrollController>());
+  const prevAttachmentCountRef = useRef(session.attachments.length);
+  const [attachmentScroll, setAttachmentScroll] = useState({ left: false, right: false });
   const [pickerOpen, setPickerOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [editing, setEditing] = useState(false);
   const [dragging, setDragging] = useState(false);
   const dragDepth = useRef(0);
   const hintId = useId();
@@ -203,7 +209,83 @@ function ComposerSessionView({ header, actionLabel = "发布", autoFocus = false
     if (mountedRef.current) setSession(next);
   };
 
-  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      attachmentNameScrollers.current.forEach((scroller, id) => scroller.reset(attachmentNameRefs.current.get(id) ?? null));
+      attachmentNameScrollers.current.clear();
+      attachmentNameRefs.current.clear();
+    };
+  }, []);
+  const getAttachmentNameScroller = (id: string) => {
+    let scroller = attachmentNameScrollers.current.get(id);
+    if (!scroller) {
+      scroller = createHoverScrollController();
+      attachmentNameScrollers.current.set(id, scroller);
+    }
+    return scroller;
+  };
+  const setAttachmentNameNode = (id: string, element: HTMLElement | null) => {
+    if (element) attachmentNameRefs.current.set(id, element);
+    else attachmentNameRefs.current.delete(id);
+  };
+  useEffect(() => {
+    const activeIds = new Set(session.attachments.map(item => item.id));
+    attachmentNameScrollers.current.forEach((scroller, id) => {
+      if (!activeIds.has(id)) {
+        scroller.stop();
+        attachmentNameScrollers.current.delete(id);
+      }
+    });
+  }, [session.attachments]);
+  const syncAttachmentScroll = useCallback(() => {
+    const list = attachmentsListRef.current;
+    if (!list) {
+      setAttachmentScroll(current => (current.left || current.right ? { left: false, right: false } : current));
+      return;
+    }
+    const left = list.scrollLeft > 2;
+    const right = list.scrollLeft + list.clientWidth < list.scrollWidth - 2;
+    setAttachmentScroll(current => (current.left === left && current.right === right ? current : { left, right }));
+  }, []);
+  useEffect(() => {
+    const list = attachmentsListRef.current;
+    if (!list) {
+      prevAttachmentCountRef.current = session.attachments.length;
+      setAttachmentScroll(current => (current.left || current.right ? { left: false, right: false } : current));
+      return;
+    }
+    const added = session.attachments.length > prevAttachmentCountRef.current;
+    prevAttachmentCountRef.current = session.attachments.length;
+    const frame = window.requestAnimationFrame(() => {
+      if (added && list.scrollWidth > list.clientWidth + 2) {
+        list.scrollTo({ left: list.scrollWidth, behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "auto" : "smooth" });
+      }
+      syncAttachmentScroll();
+    });
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(syncAttachmentScroll) : null;
+    observer?.observe(list);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      observer?.disconnect();
+    };
+  }, [session.attachments.length, syncAttachmentScroll]);
+  const scrollAttachments = (direction: -1 | 1) => {
+    const list = attachmentsListRef.current;
+    if (!list) return;
+    const step = Math.max(220, Math.round(list.clientWidth * 0.65));
+    list.scrollBy({ left: direction * step, behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "auto" : "smooth" });
+  };
+  const wheelAttachments = (event: WheelEvent<HTMLUListElement>) => {
+    const list = event.currentTarget;
+    if (list.scrollWidth <= list.clientWidth + 1 || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+    const canMove = (event.deltaY > 0 && list.scrollLeft + list.clientWidth < list.scrollWidth - 1) || (event.deltaY < 0 && list.scrollLeft > 1);
+    if (!canMove) return;
+    event.preventDefault();
+    list.scrollLeft += event.deltaY;
+    syncAttachmentScroll();
+  };
   useEffect(() => {
     if (!draftKey) return;
     const listener = (next: ComposerSession) => { sessionRef.current = next; setSession(next); };
@@ -344,8 +426,15 @@ function ComposerSessionView({ header, actionLabel = "发布", autoFocus = false
       await onSubmit({ ...draft, body: draft.body.trim(), mentions: [...draft.mentions], ...(allowQuote ? {} : { quote: undefined }) });
       updateSession(latest => ({ ...createSession(), appliedInsertionIds: latest.appliedInsertionIds }));
       selectionRef.current = null;
-      editor?.update(() => { $getRoot().clear().append($createParagraphNode()); });
+      editor?.update(() => {
+        $getRoot().clear().append($createParagraphNode());
+        if (collapsedPlaceholder) $setSelection(null);
+      });
       editor?.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
+      if (collapsedPlaceholder && mountedRef.current) {
+        editor?.blur();
+        setEditing(false);
+      }
     } catch (caught) {
       if (mountedRef.current) setError(caught instanceof Error ? caught.message : "评论发布失败，草稿已保留，请重试。");
     } finally {
@@ -369,16 +458,20 @@ function ComposerSessionView({ header, actionLabel = "发布", autoFocus = false
     onError: error => { throw error; },
   }));
   const canSubmit = !unavailable && Boolean(session.draft.body.trim() || session.draft.attachments.length) && session.attachments.every(item => item.status === "ready");
+  const collapsed = Boolean(collapsedPlaceholder && !editing && !session.draft.body && !session.attachments.length
+    && !session.draft.quote && !error && !submitting);
   const shortcutHintVisible = showShortcutHint && Boolean(session.draft.body.trim());
   const hasFileDrag = (event: DragEvent) => Array.from(event.dataTransfer.types).includes("Files");
 
-  return <div aria-busy={submitting || undefined} data-keyboard-focus={keyboardFocus || undefined} className={`discussion-composer${compact ? " compact" : ""}${dragging ? " is-dragging" : ""}`} ref={composerRef} onPointerDownCapture={rememberSelection} onCompositionStart={() => { composingRef.current = true; }} onCompositionEnd={() => { composingRef.current = false; }} onDragEnter={event => { if (!hasFileDrag(event) || unavailable) return; event.preventDefault(); dragDepth.current++; setDragging(true); }} onDragOver={event => { if (hasFileDrag(event)) { event.preventDefault(); event.dataTransfer.dropEffect = unavailable ? "none" : "copy"; } }} onDragLeave={event => { if (!hasFileDrag(event)) return; dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDragging(false); }} onDrop={event => { if (!hasFileDrag(event)) return; event.preventDefault(); dragDepth.current = 0; setDragging(false); addUploads(Array.from(event.dataTransfer.files)); }}>
+  return <div data-collapsible={Boolean(collapsedPlaceholder) || undefined} data-collapsed={collapsed || undefined}
+    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setEditing(false); }}
+    aria-busy={submitting || undefined} data-keyboard-focus={keyboardFocus || undefined} className={`discussion-composer${compact ? " compact" : ""}${dragging ? " is-dragging" : ""}`} ref={composerRef} onPointerDownCapture={rememberSelection} onCompositionStart={() => { composingRef.current = true; }} onCompositionEnd={() => { composingRef.current = false; }} onDragEnter={event => { if (!hasFileDrag(event) || unavailable) return; event.preventDefault(); dragDepth.current++; setDragging(true); }} onDragOver={event => { if (hasFileDrag(event)) { event.preventDefault(); event.dataTransfer.dropEffect = unavailable ? "none" : "copy"; } }} onDragLeave={event => { if (!hasFileDrag(event)) return; dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDragging(false); }} onDrop={event => { if (!hasFileDrag(event)) return; event.preventDefault(); dragDepth.current = 0; setDragging(false); addUploads(Array.from(event.dataTransfer.files)); }}>
     {header}
     {allowQuote && session.draft.quote && <div className="discussion-composer-quote"><span><strong>{d('quote')}{session.draft.quote.author}</strong><span>{session.draft.quote.text}</span></span><button aria-label={ui("移除引用")} disabled={unavailable} onClick={() => updateSession(current => ({ ...current, draft: { ...current.draft, quote: undefined } }))} type="button"><X aria-hidden="true" size={14} /></button></div>}
     <LexicalComposer initialConfig={initialConfig}>
-      <div className="discussion-composer-editor">
+      <div className="discussion-composer-editor" onFocus={() => { if (collapsedPlaceholder) setEditing(true); }}>
         <DiscussionTaskReferenceTasks value={referenceTasks}>
-          <PlainTextPlugin contentEditable={<ContentEditable aria-describedby={shortcutHintVisible ? hintId : undefined} aria-label={placeholder} aria-multiline="true" className="discussion-composer-input" spellCheck />} ErrorBoundary={LexicalErrorBoundary} placeholder={<div className="discussion-composer-placeholder">{placeholder}</div>} />
+          <PlainTextPlugin contentEditable={<ContentEditable aria-describedby={shortcutHintVisible ? hintId : undefined} aria-label={placeholder} aria-multiline="true" className="discussion-composer-input" spellCheck />} ErrorBoundary={LexicalErrorBoundary} placeholder={<div className="discussion-composer-placeholder">{collapsed ? collapsedPlaceholder : placeholder}</div>} />
         </DiscussionTaskReferenceTasks>
       </div>
       <HistoryPlugin />
@@ -388,18 +481,26 @@ function ComposerSessionView({ header, actionLabel = "发布", autoFocus = false
       <EditorBridge disabled={unavailable} onEditor={editor => { editorRef.current = editor; }} onSelectionChange={selection => { if (!pickerOpenRef.current) selectionRef.current = selection; }} onSubmit={() => { void submit(); }} onTypedMention={onTypedMention} onUpload={addUploads} />
       {autoFocus && <AutoFocusPlugin />}
     </LexicalComposer>
-    {/* File Card Collections by urmauur, shared by every discussion composer. */}
-    {session.attachments.length > 0 && <ul aria-label={d('draftAttachments')} className="discussion-composer-attachments">{session.attachments.map(attachment => {
-      const image = attachment.status === "ready" && isDiscussionImage(attachment.node ?? { name: attachment.name, mimeType: attachment.file?.type });
-      return <li className="discussion-composer-attachment" data-kind={image ? "image" : "file"} data-status={attachment.status} key={attachment.id} title={attachment.name}>
-        <AttachmentThumbnail attachment={attachment} actions={<>
-          {attachment.status === "uploading" && <><LoaderCircle aria-hidden="true" className="discussion-composer-spinner" size={12} /><span className="sr-only" role="status">{d('addingAttachment')}</span></>}
+    {/* Single-layer compact attachment cards aligned with published discussion attachments. */}
+    {session.attachments.length > 0 && <div className="discussion-composer-attachments-shell" data-scroll-left={attachmentScroll.left || undefined} data-scroll-right={attachmentScroll.right || undefined}>
+      {attachmentScroll.left && <button aria-label={ui("向左查看更多附件")} className="discussion-composer-attachments-nav is-prev" onClick={() => scrollAttachments(-1)} tabIndex={-1} type="button"><ChevronLeft aria-hidden="true" size={14} /></button>}
+      <ul aria-label={d('draftAttachments')} className="discussion-composer-attachments" onScroll={syncAttachmentScroll} onWheel={wheelAttachments} ref={attachmentsListRef}>{session.attachments.map(attachment => {
+        const image = attachment.status === "ready" && isDiscussionImage(attachment.node ?? { name: attachment.name, mimeType: attachment.file?.type });
+        return <li className="discussion-composer-attachment" data-kind={image ? "image" : "file"} data-status={attachment.status} key={attachment.id} title={attachment.name}
+          onPointerEnter={event => { if (event.pointerType === "mouse") getAttachmentNameScroller(attachment.id).start(attachmentNameRefs.current.get(attachment.id) ?? null); }}
+          onPointerLeave={event => { if (event.pointerType === "mouse") getAttachmentNameScroller(attachment.id).reset(attachmentNameRefs.current.get(attachment.id) ?? null); }}
+          onPointerDown={() => attachmentNameScrollers.current.get(attachment.id)?.stop()}>
+          <div className="discussion-composer-attachment-media">
+            <AttachmentThumbnail attachment={attachment} />
+            {attachment.status === "uploading" && <div className="discussion-composer-attachment-loading" role="status"><LoaderCircle aria-hidden="true" className="discussion-composer-spinner" size={18} /><span aria-hidden="true" className="discussion-composer-attachment-progress" /><span className="sr-only">{d('addingAttachment')}</span></div>}
+          </div>
           {attachment.status === "failed" && <Button aria-label={ui("重试添加 {0}", {0: attachment.name})} className="discussion-composer-attachment-retry" disabled={unavailable || !attachment.file} onClick={() => { void uploadAttachment(attachment); }} size="icon-xs" title={ui("重试")} type="button" variant="ghost"><RotateCcw aria-hidden="true" size={12} /></Button>}
           <Button aria-label={ui("移除附件 {0}", {0: attachment.name})} className="discussion-composer-attachment-remove" disabled={unavailable} onClick={() => removeAttachment(attachment.id)} size="icon-xs" title={d('removeAttachment')} type="button" variant="ghost"><X aria-hidden="true" size={12} /></Button>
-        </>} />
-        <span className="discussion-composer-attachment-copy">{attachment.status === "ready" && attachment.node ? <button aria-label={ui("查看附件 {0}", {0: attachment.name})} className="discussion-composer-attachment-name" disabled={!onPreviewAttachment} onClick={event => onPreviewAttachment?.(attachment.node!, event.currentTarget)} type="button">{attachment.name}</button> : <strong>{attachment.name}</strong>}{attachment.status === "failed" && <small role="alert">{ui(attachment.error ?? "")}</small>}</span>
-      </li>;
-    })}</ul>}
+          <span className="discussion-composer-attachment-copy">{attachment.status === "ready" && attachment.node ? <button aria-label={ui("查看附件 {0}", {0: attachment.name})} className="discussion-composer-attachment-name" disabled={!onPreviewAttachment} onClick={event => onPreviewAttachment?.(attachment.node!, event.currentTarget)} type="button"><span className="discussion-composer-attachment-label" onWheel={event => { attachmentNameScrollers.current.get(attachment.id)?.stop(); if (Math.abs(event.deltaX) > 0) event.stopPropagation(); }} ref={node => setAttachmentNameNode(attachment.id, node)}>{attachment.name}</span></button> : <strong className="discussion-composer-attachment-label" onWheel={event => { attachmentNameScrollers.current.get(attachment.id)?.stop(); if (Math.abs(event.deltaX) > 0) event.stopPropagation(); }} ref={node => setAttachmentNameNode(attachment.id, node)}>{attachment.name}</strong>}{attachment.status === "failed" && <small role="alert">{ui(attachment.error ?? "")}</small>}</span>
+        </li>;
+      })}</ul>
+      {attachmentScroll.right && <button aria-label={ui("向右查看更多附件")} className="discussion-composer-attachments-nav is-next" onClick={() => scrollAttachments(1)} tabIndex={-1} type="button"><ChevronRight aria-hidden="true" size={14} /></button>}
+    </div>}
     <footer className="discussion-composer-footer">
       <div className="discussion-composer-tools">
         <PersonPicker ariaLabel={d('mention')} className="discussion-composer-person-trigger" disabled={unavailable} finalFocus={restoreEditorFocus} members={members} menuLabel={d('mention')} onChange={choosePerson} onOpenChange={(open, details) => { if (open) rememberSelection(); returnFocusRef.current = details?.reason !== "outside-press" && details?.reason !== "focus-out"; pickerOpenRef.current = open; setPickerOpen(open); }} open={pickerOpen} popupAnchor={composerRef} scopeOption={allTaskMembersOption} triggerVariant="mention" value="" />
@@ -417,7 +518,7 @@ function ComposerSessionView({ header, actionLabel = "发布", autoFocus = false
         </DropdownMenu>
         {toolsAddon}
       </div>
-      <span className="discussion-composer-actions">{shortcutHintVisible && <span className="discussion-composer-hint" id={hintId}>Enter ↵ · ⌘/Ctrl+Enter {actionLabel}</span>}{onCancel && <button className="discussion-composer-cancel" disabled={unavailable} onClick={onCancel} type="button">{d('cancel')}</button>}<button aria-label={actionLabel} className="discussion-composer-submit" disabled={!canSubmit} onClick={() => { void submit(); }} type="button"><span>{submitting ? d('posting') : actionLabel}</span>{submitting ? <LoaderCircle aria-hidden="true" className="discussion-composer-spinner" size={14} /> : <Send aria-hidden="true" size={14} />}</button></span>
+      <span className="discussion-composer-actions">{shortcutHintVisible && <span className="discussion-composer-hint" id={hintId}>Enter ↵ · ⌘/Ctrl+Enter {actionLabel}</span>}{onCancel && <button className="discussion-composer-cancel" disabled={unavailable} onClick={onCancel} type="button">{d('cancel')}</button>}<button aria-label={actionLabel} title={collapsed ? actionLabel : undefined} className="discussion-composer-submit" disabled={!canSubmit} onClick={() => { void submit(); }} type="button"><span>{submitting ? d('posting') : actionLabel}</span>{submitting ? <LoaderCircle aria-hidden="true" className="discussion-composer-spinner" size={14} /> : <Send aria-hidden="true" size={14} />}</button></span>
     </footer>
     <input accept={TASK_FILE_UPLOAD_ACCEPT} aria-label={d('uploadSelection')} hidden multiple onChange={event => { addUploads(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = ""; }} ref={uploadInputRef} type="file" />
     {error && <p className="discussion-composer-error" role="alert">{ui(error)}</p>}

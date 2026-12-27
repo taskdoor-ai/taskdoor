@@ -2,7 +2,8 @@ import type { TaskFileNode } from "@/shared/model/task-model";
 import type { RenderTask } from "pdfjs-dist";
 import { readDiscussionBlob } from "@/features/tasks/files/lib/discussion-uploads";
 import { getPreviewKind } from "@/features/tasks/files/lib/task-file-tree";
-import { hasVideoFramePicture, taskVideoCoverTimes } from "@/features/tasks/files/lib/task-file-cover";
+import { hasVideoFramePicture, taskFileThumbnailKey, taskVideoCoverTimes } from "@/features/tasks/files/lib/task-file-cover";
+import { taskMediaDurationCache } from "@/features/tasks/files/lib/task-media-duration";
 import { prepareTaskPresentationPreview, readCachedTaskPresentationPreview } from "@/features/tasks/files/lib/task-presentation-preview-cache";
 
 const cancelled = () => new DOMException("Aborted", "AbortError");
@@ -27,14 +28,21 @@ function canvasBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
   return new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.84));
 }
 
-async function videoCover(blob: Blob, signal: AbortSignal): Promise<Blob | null> {
+async function videoCover(blob: Blob, signal: AbortSignal, durationKey?: string): Promise<Blob | null> {
   const video = document.createElement("video");
   const canvas = document.createElement("canvas");
   const url = URL.createObjectURL(blob.slice(0, blob.size, "video/mp4"));
   video.muted = true; video.preload = "auto"; video.playsInline = true;
+  const recordDuration = () => {
+    if (durationKey && Number.isFinite(video.duration) && video.duration > 0) {
+      taskMediaDurationCache.remember(durationKey, video.duration);
+    }
+  };
+  video.addEventListener("loadedmetadata", recordDuration);
   try {
     await waitForMedia(video, "loadeddata", signal, () => { video.src = url; video.load(); });
     assertActive(signal);
+    recordDuration();
     if (!video.videoWidth || !video.videoHeight) return null;
     const scale = Math.min(1, 360 / video.videoWidth, 240 / video.videoHeight);
     canvas.width = Math.max(1, Math.round(video.videoWidth * scale)); canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
@@ -48,6 +56,7 @@ async function videoCover(blob: Blob, signal: AbortSignal): Promise<Blob | null>
     }
     return null;
   } finally {
+    video.removeEventListener("loadedmetadata", recordDuration);
     video.pause(); video.removeAttribute("src"); video.load(); URL.revokeObjectURL(url); canvas.width = 0; canvas.height = 0;
   }
 }
@@ -99,7 +108,7 @@ export async function renderTaskFileCover(file: TaskFileNode, signal: AbortSigna
   assertActive(signal);
   if (!blob) return null;
   if (kind === "image") return blob;
-  if (kind === "video") return videoCover(blob, signal);
+  if (kind === "video") return videoCover(blob, signal, taskFileThumbnailKey(file, originalBlob));
   if (kind === "pdf") return pdfCover(blob, signal);
   const embedded = await embeddedPresentationCover(blob, signal);
   if (embedded) return embedded;

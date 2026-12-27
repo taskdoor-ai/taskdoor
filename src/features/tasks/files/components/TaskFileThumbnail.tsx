@@ -5,6 +5,7 @@ import { TaskFileGlyph } from "@/features/tasks/files/components/TaskFileGlyph";
 import { getPreviewKind } from "@/features/tasks/files/lib/task-file-tree";
 import { hasTaskFileVisualCover, taskFileThumbnailKey } from "@/features/tasks/files/lib/task-file-cover";
 import { taskFileThumbnailCache } from "@/features/tasks/files/lib/task-file-thumbnail-cache";
+import { formatTaskMediaDuration, taskMediaDurationCache } from "@/features/tasks/files/lib/task-media-duration";
 import { subscribeTaskPresentationPreview } from "@/features/tasks/files/lib/task-presentation-preview-cache";
 import "@/features/tasks/styles/task-file-thumbnail.css";
 
@@ -20,7 +21,16 @@ export function TaskFileThumbnail({ file, className, originalBlob }: { file: Tas
   const [nearby, setNearby] = useState(false);
   const [loaded, setLoaded] = useState<{ key: string; url: string } | null>(null);
   const [failedSource, setFailedSource] = useState("");
+  const [probedDuration, setProbedDuration] = useState<{ key: string; seconds: number | null } | null>(null);
   const source = loaded?.key === sourceKey ? loaded.url : previewSource;
+  const isMedia = kind === "video" || kind === "audio";
+  const cachedDuration = isMedia ? taskMediaDurationCache.peek(sourceKey) : undefined;
+  const durationSeconds = isMedia
+    ? (typeof file.durationSeconds === "number" && Number.isFinite(file.durationSeconds) && file.durationSeconds > 0
+      ? file.durationSeconds
+      : cachedDuration ?? (probedDuration?.key === sourceKey ? probedDuration.seconds : null))
+    : null;
+  const durationLabel = formatTaskMediaDuration(durationSeconds);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -57,12 +67,39 @@ export function TaskFileThumbnail({ file, className, originalBlob }: { file: Tas
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [nearby, file.blobId, originalBlob, previewSource, sourceKey, previewRevision]);
+  useEffect(() => {
+    if (!isMedia) return;
+    if (typeof file.durationSeconds === "number" && Number.isFinite(file.durationSeconds) && file.durationSeconds > 0) return;
+    const syncCached = () => {
+      const value = taskMediaDurationCache.peek(sourceKey);
+      if (value !== undefined) setProbedDuration({ key: sourceKey, seconds: value });
+    };
+    syncCached();
+    const unsubscribe = taskMediaDurationCache.subscribe(sourceKey, syncCached);
+    if (!nearby || (!file.blobId && !originalBlob) || taskMediaDurationCache.peek(sourceKey) !== undefined) return unsubscribe;
+    // Video covers already load the media element; wait for cover extraction unless no cover job runs.
+    if (kind === "video" && !previewSource && hasTaskFileVisualCover(file)) return unsubscribe;
+    let active = true;
+    const request = taskMediaDurationCache.acquire(sourceKey, async signal => {
+      const { probeTaskMediaDuration } = await import("@/features/tasks/files/lib/task-media-duration");
+      return probeTaskMediaDuration(file, signal, originalBlob);
+    });
+    void request.promise.then(seconds => {
+      if (active) setProbedDuration({ key: sourceKey, seconds });
+    }).catch(() => { /* Duration badge is optional when metadata cannot be decoded. */ });
+    return () => {
+      active = false;
+      unsubscribe();
+      request.release();
+    };
+  }, [isMedia, kind, nearby, file.blobId, file.durationSeconds, originalBlob, previewSource, sourceKey]);
 
   const ready = Boolean(source && failedSource !== source);
   return <span aria-hidden="true" className={`task-file-thumbnail${className ? ` ${className}` : ""}`} data-cover-kind={kind} data-cover-ready={ready || undefined} ref={hostRef}>
     {source && failedSource !== source
       ? <img alt="" className="task-file-thumbnail-image" decoding="async" draggable={false} loading="lazy" onError={() => setFailedSource(source)} src={source} />
       : <TaskFileGlyph node={file} />}
-    {ready && kind === "video" && <span className="task-file-thumbnail-play"><Play fill="currentColor" size={12} /></span>}
+    {ready && kind === "video" && <span className="task-file-thumbnail-play"><Play fill="currentColor" size={11} /></span>}
+    {durationLabel && <span className="task-file-thumbnail-duration">{durationLabel}</span>}
   </span>;
 }

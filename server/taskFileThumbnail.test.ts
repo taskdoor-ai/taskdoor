@@ -5,6 +5,7 @@ import { hasTaskFileVisualCover, hasVideoFramePicture, taskFileThumbnailKey, tas
 import { TaskFileThumbnailCache } from "../src/features/tasks/files/lib/task-file-thumbnail-cache.ts";
 import { cacheTaskPresentationPreview, readCachedTaskPresentationPreview, subscribeTaskPresentationPreview } from "../src/features/tasks/files/lib/task-presentation-preview-cache.ts";
 import { renderTaskFileCover } from "../src/features/tasks/files/lib/render-task-file-cover.ts";
+import { formatTaskMediaDuration, probeTaskMediaDuration, TaskMediaDurationCache, taskMediaDurationCache } from "../src/features/tasks/files/lib/task-media-duration.ts";
 
 const file: TaskFileNode = { id: "cover", kind: "file", name: "总览.mp4", parentId: null, updatedAt: "", version: 1, blobId: "blob-cover-original" };
 const tick = () => new Promise<void>(resolve => setImmediate(resolve));
@@ -145,8 +146,11 @@ test("video cover seeks past black frames without play and releases its media UR
   Object.defineProperty(globalThis, "document", { configurable: true, value: { createElement: (tag: string) => tag === "video" ? video : canvas } });
   URL.createObjectURL = () => "blob:cover-only"; URL.revokeObjectURL = url => { released.push(url); };
   try {
-    const cover = await renderTaskFileCover({ ...file, blobId: undefined }, new AbortController().signal, new Blob(["video bytes"]));
+    const firstBlob = new Blob(["video bytes"]);
+    const firstFile = { ...file, blobId: undefined };
+    const cover = await renderTaskFileCover(firstFile, new AbortController().signal, firstBlob);
     assert.equal(await cover?.text(), "real decoded frame");
+    assert.equal(taskMediaDurationCache.peek(taskFileThumbnailKey(firstFile, firstBlob)), 13.2, "video cover records duration for the same version");
     assert.ok(seeks.includes(0.35) && seeks.includes(1), "white frames after the black intro are skipped");
     assert.ok(seeks.at(-1)! >= 10, "later real content supplies the cover");
     assert.equal(played, 0);
@@ -157,7 +161,62 @@ test("video cover seeks past black frames without play and releases its media UR
     assert.deepEqual(released, ["blob:cover-only"]);
     assert.equal(canvas.width, 0); assert.equal(canvas.height, 0);
     contentAt = Infinity;
-    assert.equal(await renderTaskFileCover({ ...file, blobId: undefined }, new AbortController().signal, new Blob(["all blank video bytes"])), null, "all candidate frames blank: retain the video glyph");
+    const blankBlob = new Blob(["all blank video bytes"]);
+    assert.equal(await renderTaskFileCover(firstFile, new AbortController().signal, blankBlob), null, "all candidate frames blank: retain the video glyph");
+    assert.equal(taskMediaDurationCache.peek(taskFileThumbnailKey(firstFile, blankBlob)), 13.2, "blank-frame fallback still retains video duration");
+  } finally {
+    if (originalDocument) Object.defineProperty(globalThis, "document", originalDocument); else Reflect.deleteProperty(globalThis, "document");
+    URL.createObjectURL = originalCreateUrl; URL.revokeObjectURL = originalRevokeUrl;
+  }
+});
+
+test("media duration formats compactly, shares probes, and reads audio metadata without playback", async () => {
+  assert.equal(formatTaskMediaDuration(undefined), "");
+  assert.equal(formatTaskMediaDuration(NaN), "");
+  assert.equal(formatTaskMediaDuration(0), "");
+  assert.equal(formatTaskMediaDuration(-2), "");
+  assert.equal(formatTaskMediaDuration(0.2), "00:01");
+  assert.equal(formatTaskMediaDuration(7.8), "00:08");
+  assert.equal(formatTaskMediaDuration(65), "01:05");
+  assert.equal(formatTaskMediaDuration(3661), "1:01:01");
+
+  const cache = new TaskMediaDurationCache();
+  let notifications = 0;
+  const off = cache.subscribe("k1", () => notifications++);
+  cache.remember("k1", 8.4);
+  assert.equal(cache.peek("k1"), 8.4);
+  assert.equal(notifications, 1);
+  off();
+
+  const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const originalCreateUrl = URL.createObjectURL, originalRevokeUrl = URL.revokeObjectURL;
+  const released: string[] = [];
+  let played = 0, paused = 0, source = "", preload = "";
+  const events = new EventTarget();
+  const audio = Object.assign(events, {
+    duration: 8.2,
+    get preload() { return preload; }, set preload(value: string) { preload = value; },
+    get src() { return source; }, set src(value: string) { source = value; },
+    play: () => { played++; }, pause: () => { paused++; },
+    removeAttribute: (name: string) => { if (name === "src") source = ""; },
+    load: () => { if (source) queueMicrotask(() => events.dispatchEvent(new Event("loadedmetadata"))); },
+  });
+  Object.defineProperties(audio, {
+    preload: { get: () => preload, set: (value: string) => { preload = value; } },
+    src: { get: () => source, set: (value: string) => { source = value; } },
+  });
+  Object.defineProperty(globalThis, "document", { configurable: true, value: { createElement: (tag: string) => tag === "audio" ? audio : null } });
+  URL.createObjectURL = () => "blob:audio-meta"; URL.revokeObjectURL = url => { released.push(url); };
+  try {
+    const audioFile: TaskFileNode = { id: "voice", kind: "file", name: "海外预告口播.mp3", parentId: null, updatedAt: "", version: 1 };
+    const duration = await probeTaskMediaDuration(audioFile, new AbortController().signal, new Blob(["audio bytes"]));
+    assert.equal(duration, 8.2);
+    assert.equal(preload, "metadata");
+    assert.equal(played, 0);
+    assert.equal(paused, 1);
+    assert.equal(source, "");
+    assert.deepEqual(released, ["blob:audio-meta"]);
+    assert.equal(await probeTaskMediaDuration({ ...audioFile, durationSeconds: 12 }, new AbortController().signal), 12);
   } finally {
     if (originalDocument) Object.defineProperty(globalThis, "document", originalDocument); else Reflect.deleteProperty(globalThis, "document");
     URL.createObjectURL = originalCreateUrl; URL.revokeObjectURL = originalRevokeUrl;

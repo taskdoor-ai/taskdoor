@@ -87,6 +87,7 @@ export type TaskFileNode = {
   /** A built-in attachment bundle may be added once to an older local snapshot. */
   builtinPackId?: string;
   sizeBytes?: number;
+  durationSeconds?: number;
   originalName?: string;
   archived?: boolean;
   content?: string;

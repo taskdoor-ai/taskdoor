@@ -536,12 +536,12 @@ export function TaskFileExplorer({ files: initialFiles, discussionFiles, focused
           <div className="task-file-toolbar-context">
             {browserMode ? <DialogTitle className="task-file-preview-title" title={selected ? mock.text(selected.name) : undefined}>
               <span className="truncate">{selected ? mock.text(selected.name) : ui("文件预览")}</span>
-              {referenceVersion != null && !annotationSource && supportsVersioning && <span className="task-file-preview-version shrink-0"> · v{referenceVersion}</span>}
+              {referenceVersion != null && !annotationSource && supportsVersioning && <span className="task-file-preview-version shrink-0">v{referenceVersion}</span>}
             </DialogTitle> : <nav aria-label={d('fileLocation')} className="task-file-editor-path">{path.map((node, index) => <React.Fragment key={node.id}>{index > 0 && <ChevronRight aria-hidden="true" size={12} />}<span aria-current={index === path.length - 1 ? "page" : undefined} title={mock.text(node.name)}>{mock.text(node.name)}</span></React.Fragment>)}</nav>}
             {newerVersionAvailable && <Button className="task-file-newer-version" variant="ghost" size="xs"
               onClick={viewLatestVersion}>
               {text("查看最新版本", "View latest version")}
-              <ArrowRight aria-hidden="true" className="size-3.5" />
+              <ArrowRight aria-hidden="true" className="size-3" />
             </Button>}
           </div>
           <div className="task-file-editor-actions">

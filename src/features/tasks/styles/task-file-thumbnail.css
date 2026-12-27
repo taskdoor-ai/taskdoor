@@ -2,4 +2,52 @@
 .task-file-thumbnail-image { display: block; width: 100%; height: 100%; object-fit: contain; }
 .task-file-thumbnail > .task-file-glyph { flex: 0 0 auto; }
 .task-file-thumbnail[data-cover-kind="video"] .task-file-thumbnail-image { object-fit: cover; }
-.task-file-thumbnail-play { position: absolute; bottom: 5px; right: 5px; display: grid; width: 21px; height: 21px; place-items: center; border: 1px solid var(--ad-border); border-radius: 50%; background: var(--ad-surface); color: var(--ad-ink-secondary); box-shadow: 0 1px 4px color-mix(in srgb, var(--ad-ink) 8%, transparent); }
+.task-file-thumbnail-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 28%);
+  border-radius: 50%;
+  background: rgb(17 17 20 / 56%);
+  color: #ffffff;
+  backdrop-filter: blur(4px);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 24%);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+.task-file-thumbnail-play svg { transform: translateX(1px); }
+.task-file-thumbnail-duration {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  z-index: 1;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ad-ink) 7%, transparent);
+  color: var(--ad-ink-secondary);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 14px;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+[data-theme="dark"] .task-file-thumbnail-duration {
+  background: color-mix(in srgb, var(--ad-ink) 12%, transparent);
+}
+.task-file-thumbnail[data-cover-ready] .task-file-thumbnail-duration {
+  background: rgb(17 17 20 / 68%);
+  color: #ffffff;
+}
+/* The compact 28px list/tree covers and composer drafts need the whole frame. */
+.task-file-browser-thumbnail .task-file-thumbnail-play,
+.task-file-folder-list .task-file-thumbnail-play,
+.task-file-browser-thumbnail .task-file-thumbnail-duration,
+.task-file-folder-list .task-file-thumbnail-duration,
+.discussion-composer-attachment-preview .task-file-thumbnail-duration { display: none; }
+.discussion-composer-attachment-preview .task-file-thumbnail-play { width: 20px; height: 20px; }
